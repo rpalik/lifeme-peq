@@ -1,4 +1,8 @@
-# walkplay-eqloader
+# walkplay-eqloader / Meizu Lifeme PEQ
+
+Version modified for the latest Meizu Lifeme DAC converters. Pre-alpha version.
+
+-------------------------
 
 An app for editing parametric EQ and pushing it to Walkplay-based USB DAC dongles (e.g. the Crinear Protocol Micro) without the vendor's app. It also generates EQ from headphone measurements with AutoEQ.
 
