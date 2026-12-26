@@ -1,6 +1,7 @@
 # walkplay-eqloader / Meizu Lifeme PEQ
 
 Version modified for the latest Meizu Lifeme DAC converters. Pre-alpha version.
+Based on https://github.com/devilAPI/walkplay-eqloader (https://github.com/devilAPI/walkplay-eqloader/tree/flutter-rewrite)
 
 ## Known Devices
 
@@ -15,27 +16,6 @@ Version modified for the latest Meizu Lifeme DAC converters. Pre-alpha version.
 
 
 An app for editing parametric EQ and pushing it to Walkplay-based USB DAC dongles (e.g. the Crinear Protocol Micro) without the vendor's app. It also generates EQ from headphone measurements with AutoEQ.
-
-Runs on Linux, Windows, macOS, Android and in the browser. This is the Flutter rewrite of the original Python/Tkinter tool, which lives on in the [`legacy-tkinter`](../../tree/legacy-tkinter) branch.
-
-## Download
-
-**In the browser, no install:** [devilapi.github.io/walkplay-eqloader](https://devilapi.github.io/walkplay-eqloader/) (Chrome, Edge or Opera on a desktop computer; see [Browser](#browser)). The [dev preview](https://devilapi.github.io/walkplay-eqloader/preview/) runs the latest commit.
-
-Or get the latest build from [Releases](../../releases):
-
-| Platform | File | Status |
-|---|---|---|
-| Android | `…-android.apk` | Tested |
-| Linux x64 | `…-linux-x64.tar.gz` | Tested |
-| Linux arm64 | `…-linux-arm64.tar.gz` | **Untested** |
-| Windows x64 | `…-windows-x64-setup.exe` (installer), `…-windows-x64.zip` (portable) | Tested |
-| Windows arm64 | `…-windows-arm64-setup.exe` (installer), `…-windows-arm64.zip` (portable) | **Untested** |
-| macOS (Intel + Apple Silicon) | `…-macos-universal.zip` | **Untested** |
-
-`v1.<number>` releases (v1.1, v1.2, ...) are the regular releases. `dev-<number>` pre-releases are automatic builds of the latest commit and may be unstable.
-
-Device support on Windows, macOS and in the browser is new and hasn't been tried on real hardware yet. If it works for you, or doesn't, please [open an issue](../../issues).
 
 ## Features
 
@@ -52,17 +32,6 @@ Device support on Windows, macOS and in the browser is new and hasn't been tried
 
 ## Setup
 
-### Browser
-
-Open the [web app](https://devilapi.github.io/walkplay-eqloader/) in Chrome, Edge or Opera on a desktop computer. It talks to the dongle through [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API), which Firefox, Safari and mobile browsers don't support; use the Android app on phones.
-
-Plug in the dongle, open the **Device** section and click **Connect Device**, then pick the dongle in the browser's prompt. The browser remembers the permission, so on later visits the dongle shows up after **Refresh List**.
-
-On Linux, the browser needs the same udev rule as the Linux app (see [Linux](#linux)).
-
-Differences from the installed app: AutoEQ can only use the online database (no local folder), and saved profile files go to your downloads folder. The profile library and settings are stored in the browser.
-
-To install it as an app, use **Settings → Install as an app**, or the install icon in the address bar. Once loaded, it works offline, including AutoEQ models you've opened before.
 
 ### Android
 
@@ -70,30 +39,6 @@ Install the APK and connect the dongle over USB-C / OTG. Android asks for permis
 
 ### Windows
 
-Run the `-setup.exe` installer, or extract the portable zip anywhere and run `eqloader.exe`. No driver is needed; the dongle uses the built-in Windows HID driver.
-
-The installer adds a Start menu entry and an uninstaller (Settings → Apps). It can install for all users or, without admin rights, just for you. Running a newer installer upgrades an existing installation. The installer isn't code-signed, so Windows SmartScreen may warn "Windows protected your PC"; click **More info → Run anyway**.
-
-Installers are only built for `v1.<number>` releases; `dev-<number>` builds come as the portable zip only.
-
-### macOS
-
-Extract the zip and move `eqloader.app` to Applications. The app isn't signed, so the first time, right-click it and choose **Open** to get past Gatekeeper.
-
-### Linux
-
-Extract the archive and run `eqloader` from the extracted folder.
-
-Raw HID access needs a udev rule, so the app can talk to the dongle without root:
-
-```
-sudo cp linux/99-walkplay-hid.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules && sudo udevadm trigger
-```
-
-Then replug the dongle. The rule file is [`linux/99-walkplay-hid.rules`](linux/99-walkplay-hid.rules) in this repository.
-
-File dialogs use `zenity` (or `kdialog`), which most desktops already have.
 
 ## Usage
 
@@ -110,14 +55,6 @@ On phones and small screens, **Push EQ to Device** and **Load EQ from Device** a
 4. Set **Slot** and **Preamp** and click **Push EQ to Device**. You're asked to confirm before the slot is overwritten.
 
 The dashed **FLAT** line on the graph is the level with the EQ off. The preamp lowers everything you hear, so the line moves the opposite way: with a −6 dB preamp it sits at +6 dB. Where the curve is above it, the EQ is louder than no EQ. Toggle it with **FLAT** in the graph's corner.
-
-### Preamp and buffer
-
-The Protocol Micro always attenuates its output by a fixed 5 dB, set as **Settings → Hardware buffer** (default `-5`). The device only stores the preamp beyond that, in whole dB: a preamp of −4.4 dB needs no extra attenuation, −9.6 dB is stored as 5 dB extra. **Load EQ from Device** reports the resulting preamp (stored value + buffer), so an exact preamp only survives through a saved profile file. If your device has no such buffer, set it to `0`.
-
-### Max filters
-
-**Settings → Max filters** (default `8`) is the number of PEQ bands the device stores. Pushes are padded with inert 0 dB bands, because otherwise the device fills unused slots with copies of the last band. If the EQ has more bands than this, you're warned first: the device would silently drop the extras.
 
 ### AutoEQ
 
@@ -212,7 +149,3 @@ flutter test
 flutter run                      # run on this machine
 flutter build apk --release      # or: linux, windows, macos, web
 ```
-
-Each desktop platform has to be built on that platform. Linux builds need `clang cmake ninja-build pkg-config libgtk-3-dev`.
-
-Releases are published by running the **Release** workflow by hand (Actions → Release → Run workflow); it builds every platform, tags the next `v1.<number>` and updates the web app ([`release.yml`](.github/workflows/release.yml)). Every push to `flutter-rewrite` builds all platforms and publishes a `dev-<commit number>` pre-release ([`dev-release.yml`](.github/workflows/dev-release.yml)), and the web app to the [dev preview](https://devilapi.github.io/walkplay-eqloader/preview/) ([`preview.yml`](.github/workflows/preview.yml)). Both sites are served by GitHub Pages from the `gh-pages` branch.
