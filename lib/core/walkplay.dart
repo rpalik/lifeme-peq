@@ -10,6 +10,12 @@ import 'dsp.dart';
 
 const walkplayVendorId = 0x3302;
 const meizuHs1ProProductId = 0x43D7;
+const meizuHs1ProductId = 0x43D8;
+const lifemeProductIds = {meizuHs1ProProductId, meizuHs1ProductId};
+
+bool isLifemeDevice({int? productId, String? productName}) =>
+    (productId != null && lifemeProductIds.contains(productId)) ||
+    (productName != null && productName.toLowerCase().contains('lifeme'));
 
 const reportId = 0x4B;
 const _read = 0x80;
@@ -142,10 +148,12 @@ class WalkplayDevice {
   final HidConnection conn;
   final Logger log;
   final int? productId;
+  final String? productName;
 
-  WalkplayDevice(this.conn, this.log, {this.productId});
+  WalkplayDevice(this.conn, this.log, {this.productId, this.productName});
 
-  bool get _usesVolumeRegister => productId == meizuHs1ProProductId;
+  bool get _usesVolumeRegister =>
+      isLifemeDevice(productId: productId, productName: productName);
 
   Future<void> sendReport(List<int> packet) {
     final data = Uint8List(reportLength + 1);
@@ -280,9 +288,10 @@ class WalkplayDevice {
     await _sleep(100);
 
     if (_usesVolumeRegister) {
-      // On Meizu HS-1 Pro, 0x03 is hardware volume (LE uint16 in bytes 3..4)
-      // and 0x17 resets DAC filter/gain/volume, so skip 0x05/0x17, give
-      // flash/slot activation time to settle, then write & verify volume.
+      // On Meizu Lifeme HS1 / HS1 Pro devices, 0x03 is hardware volume
+      // (LE uint16 in bytes 3..4) and 0x17 resets DAC filter/gain/volume,
+      // so skip 0x05/0x17, give flash/slot activation time to settle, then
+      // write & verify volume.
       await sendReport([
         _write,
         cmdTempWrite,

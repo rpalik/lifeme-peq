@@ -223,7 +223,74 @@ void main() {
       final pulled = await dev.pull(8);
       expect(pulled.preamp, -6.0);
     });
+
+    test('supports lifeme HS1 (0x43D8) and any device whose name contains lifeme', () async {
+      expect(isLifemeDevice(productId: meizuHs1ProProductId), isTrue);
+      expect(isLifemeDevice(productId: meizuHs1ProductId), isTrue);
+      expect(isLifemeDevice(productId: 0x9999, productName: 'Meizu Lifeme Dongle'), isTrue);
+      expect(isLifemeDevice(productId: 0xC20F, productName: 'Protocol Micro'), isFalse);
+
+      // Test 0x43D8 (lifeme HS1) without productName
+      final connHs1 = _RecordingConnection(volumeByte: 75);
+      final devHs1 = WalkplayDevice(
+        connHs1,
+        (_) {},
+        productId: meizuHs1ProductId,
+      );
+      await devHs1.push(
+        0,
+        0.0,
+        padForPush([Band(type: 'PK', freq: 200, gain: 2.0, q: 1.0)], 8),
+        volume: 55,
+        activateSlot: true,
+      );
+      final volPkt = connHs1.written.lastWhere(
+        (p) => p[2] == cmdGlobalGain && p[1] == 0x01,
+      );
+      expect(volPkt.sublist(0, 6), [reportId, 0x01, cmdGlobalGain, 0x02, 55, 0x00]);
+      expect((await devHs1.pull(8)).volume, 55);
+
+      // Test unknown PID matched via "lifeme" in product name via DeviceController
+      const customLifeme = HidDeviceInfo(
+        vendorId: walkplayVendorId,
+        productId: 0x43FF,
+        interfaceNumber: 0,
+        product: 'lifeme Custom DAC',
+        manufacturer: 'TTGK Technology',
+        path: 'fake_lifeme',
+      );
+      final connCustom = _RecordingConnection(volumeByte: 80);
+      final controller = DeviceController(_SingleConnHid(customLifeme, connCustom), (_) {});
+      await controller.refresh();
+      expect(controller.devices, hasLength(1));
+      controller.select(customLifeme);
+      await controller.withDevice((dev, info) async {
+        await dev.push(
+          0,
+          0.0,
+          padForPush([Band(type: 'PK', freq: 500, gain: 1.0, q: 1.0)], 8),
+          volume: 42,
+          activateSlot: true,
+        );
+      });
+      final customVolPkt = connCustom.written.lastWhere(
+        (p) => p[2] == cmdGlobalGain && p[1] == 0x01,
+      );
+      expect(customVolPkt.sublist(0, 6), [reportId, 0x01, cmdGlobalGain, 0x02, 42, 0x00]);
+    });
   });
+}
+
+class _SingleConnHid extends HidBackend {
+  final HidDeviceInfo info;
+  final HidConnection conn;
+  _SingleConnHid(this.info, this.conn);
+
+  @override
+  Future<List<HidDeviceInfo>> enumerate() async => [info];
+
+  @override
+  Future<HidConnection> open(HidDeviceInfo device) async => conn;
 }
 
 class _FakeHid extends HidBackend {

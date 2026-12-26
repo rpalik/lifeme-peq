@@ -95,7 +95,11 @@ class DeviceController extends ChangeNotifier {
     try {
       if (unavailableReason == null) {
         devices = (await backend.enumerate())
-            .where((d) => d.vendorId == walkplayVendorId)
+            .where(
+              (d) =>
+                  d.vendorId == walkplayVendorId ||
+                  d.product.toLowerCase().contains('lifeme'),
+            )
             .toList();
       }
     } finally {
@@ -134,7 +138,12 @@ class DeviceController extends ChangeNotifier {
     }
     try {
       return await action(
-        WalkplayDevice(conn, log, productId: info.productId),
+        WalkplayDevice(
+          conn,
+          log,
+          productId: info.productId,
+          productName: info.product,
+        ),
         info,
       );
     } finally {
