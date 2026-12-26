@@ -4,13 +4,13 @@ Version modified for the latest Meizu Lifeme DAC converters. Pre-alpha version.
 
 ## Known Devices
 
-| PID | Device Name |
-|-----|-------------|
-| 0x43D7 | Meizu Lifeme HS1 Pro | tested
-| 0x43D8 | Meizu Lifeme HS1 | tested
-| 0x43C8 | Meizu Lifeme HS3 | not tested
-| 0x413C | Meizu Lifeme CH1 | not tested
-| 0x43CC | Meizu Lifeme CH4 | not tested
+| PID | Device Name | Vendor ID |
+|-----|-------------|-----|
+| 0x43D7 | Meizu Lifeme HS1 Pro | tested |
+| 0x43D8 | Meizu Lifeme HS1 | tested 
+| 0x43C8 | Meizu Lifeme HS3 | not tested |
+| 0x413C | Meizu Lifeme CH1 | not tested |
+| 0x43CC | Meizu Lifeme CH4 | not tested |
 
 
 -------------------------
