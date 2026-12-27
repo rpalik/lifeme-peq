@@ -15,7 +15,7 @@ Based on https://github.com/devilAPI/walkplay-eqloader (https://github.com/devil
 -------------------------
 
 
-An app for editing parametric EQ and pushing it to Walkplay-based USB DAC dongles (e.g. the Crinear Protocol Micro) without the vendor's app. It also generates EQ from headphone measurements with AutoEQ.
+An app for editing parametric EQ and pushing it to Walkplay-based USB DAC dongles Meizu Lifeme Mblu without the vendor's app. It also generates EQ from headphone measurements with AutoEQ.
 
 ## Features
 
@@ -133,11 +133,7 @@ Filter types: `PK`, `LS`/`LSC`/`LSQ`, `HS`/`HSC`/`HSQ`, `LP`, `HP`. OFF bands an
 
 ## Supported hardware
 
-Walkplay-vendor HID devices (VID `0x3302`). Tested on the **Crinear Protocol Micro** (PID `0xC20F`). Other Walkplay dongles may work; please open an issue if yours behaves differently.
-
-## Command line
-
-The Flutter app has no CLI yet. For pushing and pulling profiles from scripts, use `eqloader.py` from the [`legacy-tkinter`](../../tree/legacy-tkinter) branch.
+Meizu Lifeme Mblu HID devices.
 
 ## Building from source
 

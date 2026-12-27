@@ -207,6 +207,7 @@ void main() {
     await tester.tap(find.text('About MeizuPEQ'));
     await tester.pumpAndSettle();
     expect(find.text('Source code on GitHub'), findsOneWidget);
+    expect(find.text('Web app'), findsNothing);
     expect(find.text('0.1'), findsOneWidget); // default APP_VERSION in tests
     expect(tester.takeException(), isNull);
 

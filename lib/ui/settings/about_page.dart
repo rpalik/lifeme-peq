@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../app_info.dart';
@@ -54,13 +53,6 @@ class AboutPage extends StatelessWidget {
                           'diagnostics from Settings → Log',
                       issuesUrl,
                     ),
-                    if (!kIsWeb)
-                      link(
-                        Icons.language,
-                        'Web app',
-                        'Runs in Chrome, Edge or Opera, no install',
-                        webAppUrl,
-                      ),
                   ],
                 ),
               ),
@@ -137,7 +129,7 @@ class AboutPage extends StatelessWidget {
         const SizedBox(height: 4),
         const Text(
           'Edit parametric EQ and push it to Walkplay-based USB DAC '
-          'dongles, like the Crinear Protocol Micro, without the '
+          'dongles Meizu Lifeme Mblu, without the '
           'vendor\'s app. Generates EQ from headphone measurements '
           'with AutoEQ.',
           style: TextStyle(color: Palette.muted),
