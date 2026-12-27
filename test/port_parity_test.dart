@@ -4,11 +4,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:eqloader/core/autoeq.dart';
-import 'package:eqloader/core/band.dart';
-import 'package:eqloader/core/dsp.dart';
-import 'package:eqloader/core/profile.dart';
-import 'package:eqloader/core/walkplay.dart';
+import 'package:meizupeq/core/autoeq.dart';
+import 'package:meizupeq/core/band.dart';
+import 'package:meizupeq/core/dsp.dart';
+import 'package:meizupeq/core/profile.dart';
+import 'package:meizupeq/core/walkplay.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Band bandFromJson(Map b) => Band(

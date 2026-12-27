@@ -1,12 +1,12 @@
 /// Name, version and links shown on the About page.
 library;
 
-const appName = 'Walkplay PEQ Loader';
+const appName = 'MeizuPEQ';
 
-/// Set by the build workflows (`--dart-define=APP_VERSION=v1.3`, `dev-57`).
-const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'dev');
+/// Set by the build workflows (`--dart-define=APP_VERSION=0.1`).
+const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1');
 
-const repoUrl = 'https://github.com/devilAPI/walkplay-eqloader';
+const repoUrl = 'https://github.com/rpalik/lifeme-peq';
 const releasesUrl = '$repoUrl/releases';
 const issuesUrl = '$repoUrl/issues';
 const webAppUrl = 'https://devilapi.github.io/walkplay-eqloader/';

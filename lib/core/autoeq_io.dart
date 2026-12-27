@@ -64,7 +64,7 @@ final _http = HttpClient()..connectionTimeout = const Duration(seconds: 20);
 
 Future<List<int>> httpGet(String url, {bool json = false}) async {
   final req = await _http.getUrl(Uri.parse(url));
-  req.headers.set(HttpHeaders.userAgentHeader, 'eqloader');
+  req.headers.set(HttpHeaders.userAgentHeader, 'meizupeq');
   if (json) {
     req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
   }

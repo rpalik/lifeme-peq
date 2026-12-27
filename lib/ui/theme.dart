@@ -8,8 +8,8 @@ abstract final class Palette {
   static const line = Color(0xFF2E333D); // hairline borders / grid
   static const ink = Color(0xFFE6E9EF); // primary text
   static const muted = Color(0xFF8A93A3); // secondary labels
-  static const accent = Color(0xFF4ED0C4); // cyan signal / idle trace
-  static const accentDark = Color(0xFF2C8F87); // pressed / darker cyan
+  static const accent = Color(0xFF6EB6FF); // azure blue signal / idle trace
+  static const accentDark = Color(0xFF3B7EC4); // pressed / darker blue
   static const active = Color(0xFFF0A93B); // amber, selected band
   static const danger = Color(0xFFE5687A); // destructive action
 }

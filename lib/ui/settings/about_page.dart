@@ -38,7 +38,7 @@ class AboutPage extends StatelessWidget {
                     link(
                       Icons.code,
                       'Source code on GitHub',
-                      'devilAPI/walkplay-eqloader',
+                      'rpalik/lifeme-peq',
                       repoUrl,
                     ),
                     link(

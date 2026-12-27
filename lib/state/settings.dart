@@ -26,6 +26,10 @@ class Settings extends ChangeNotifier {
   /// Hardware DAC volume (0-100) for devices using cmd 0x03 as volume.
   int volume = defaultVolume;
 
+  /// Android: offer to open the app automatically when a supported USB DAC is
+  /// plugged in (off by default).
+  bool openOnDevicePlug = false;
+
   Settings(this._store) {
     var shouldSave = false;
     try {
@@ -36,6 +40,7 @@ class Settings extends ChangeNotifier {
         qAsBandwidth = _read(j['qAsBandwidth'], qAsBandwidth);
         maxFilters = _read(j['maxFilters'], maxFilters);
         bufferDb = _read<num>(j['bufferDb'], bufferDb).toDouble();
+        openOnDevicePlug = _read(j['openOnDevicePlug'], openOnDevicePlug);
         final rawVol = j['volume'];
         final validVol = rawVol is int
             ? sanitizeVolume(rawVol, fallback: -1)
@@ -65,6 +70,7 @@ class Settings extends ChangeNotifier {
       'maxFilters': maxFilters,
       'bufferDb': bufferDb,
       'volume': volume,
+      'openOnDevicePlug': openOnDevicePlug,
     }),
   );
 
@@ -74,6 +80,7 @@ class Settings extends ChangeNotifier {
     int? maxFilters,
     double? bufferDb,
     int? volume,
+    bool? openOnDevicePlug,
   }) {
     this.showFlatReference = showFlatReference ?? this.showFlatReference;
     this.qAsBandwidth = qAsBandwidth ?? this.qAsBandwidth;
@@ -82,6 +89,7 @@ class Settings extends ChangeNotifier {
     if (volume != null) {
       this.volume = sanitizeVolume(volume);
     }
+    this.openOnDevicePlug = openOnDevicePlug ?? this.openOnDevicePlug;
     _save();
     notifyListeners();
   }

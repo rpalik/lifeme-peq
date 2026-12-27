@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../app_info.dart';
 import '../../hid/hid.dart';
 import '../../state/device_controller.dart';
 import '../../state/eq_model.dart';
@@ -130,7 +131,7 @@ class _HomePageState extends State<HomePage> with TaskRunner<HomePage> {
     toolbarHeight: form == FormFactor.short ? 44 : null,
     title: const FittedBox(
       fit: BoxFit.scaleDown,
-      child: Text('Walkplay PEQ Loader'),
+      child: Text(appName),
     ),
     actions: [
       // Phones show one tab at a time; keep the device transfers always

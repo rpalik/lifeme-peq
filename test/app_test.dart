@@ -2,14 +2,14 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:eqloader/main.dart';
-import 'package:eqloader/core/walkplay.dart';
-import 'package:eqloader/hid/hid.dart';
-import 'package:eqloader/state/eq_model.dart';
-import 'package:eqloader/state/settings.dart';
-import 'package:eqloader/state/store.dart';
-import 'package:eqloader/ui/eq_graph.dart';
-import 'package:eqloader/ui/settings/settings_page.dart';
+import 'package:meizupeq/main.dart';
+import 'package:meizupeq/core/walkplay.dart';
+import 'package:meizupeq/hid/hid.dart';
+import 'package:meizupeq/state/eq_model.dart';
+import 'package:meizupeq/state/settings.dart';
+import 'package:meizupeq/state/store.dart';
+import 'package:meizupeq/ui/eq_graph.dart';
+import 'package:meizupeq/ui/settings/settings_page.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,7 +80,7 @@ void main() {
 
       await tester.pumpWidget(const EqLoaderApp());
       await tester.pumpAndSettle();
-      expect(find.text('Walkplay PEQ Loader'), findsOneWidget);
+      expect(find.text('MeizuPEQ'), findsOneWidget);
       expect(find.textContaining('1: 1000.0 Hz'), findsOneWidget);
 
       // Phones: an icon in the band list header; else a text button.
@@ -192,7 +192,7 @@ void main() {
     await tester.tap(find.text('Flat reference line'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('About Walkplay PEQ Loader'),
+      find.text('About MeizuPEQ'),
       200,
       scrollable: find
           .descendant(
@@ -202,12 +202,12 @@ void main() {
           .first,
     );
     // Built but possibly under the tab bar: bring it fully into view.
-    await tester.ensureVisible(find.text('About Walkplay PEQ Loader'));
+    await tester.ensureVisible(find.text('About MeizuPEQ'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('About Walkplay PEQ Loader'));
+    await tester.tap(find.text('About MeizuPEQ'));
     await tester.pumpAndSettle();
     expect(find.text('Source code on GitHub'), findsOneWidget);
-    expect(find.text('dev'), findsOneWidget); // no APP_VERSION in tests
+    expect(find.text('0.1'), findsOneWidget); // default APP_VERSION in tests
     expect(tester.takeException(), isNull);
 
     await tester.pageBack();
@@ -328,6 +328,67 @@ void main() {
     expect(volumeField, findsOneWidget);
     expect(tester.widget<TextField>(volumeField).controller!.text, '50');
   }, variant: TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('Open when device is plugged in is Android-only, defaults off, and persists', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final store = MemoryStore();
+    await tester.pumpWidget(EqLoaderApp(store: store));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    final toggle = find.widgetWithText(
+      SwitchListTile,
+      'Open when device is plugged in',
+    );
+    expect(toggle, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(Settings(store).openOnDevicePlug, isFalse);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(Settings(store).openOnDevicePlug, isTrue);
+
+    // Persists across app restarts.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(EqLoaderApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(
+              SwitchListTile,
+              'Open when device is plugged in',
+            ),
+          )
+          .value,
+      isTrue,
+    );
+  }, variant: TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('Open when device is plugged in is hidden on Windows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const EqLoaderApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open when device is plugged in'), findsNothing);
+  }, variant: TargetPlatformVariant({TargetPlatform.windows}));
 }
 
 /// Scroll the page (the outermost scrollable) until [text] is built; in

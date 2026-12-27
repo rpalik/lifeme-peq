@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../app_info.dart';
 import '../../platform/pwa.dart';
 import '../../state/eq_model.dart';
 import '../../state/settings.dart';
@@ -108,7 +109,7 @@ class _SettingsViewState extends State<SettingsView> {
                     ),
                     ListTile(
                       leading: const Icon(Icons.info_outline),
-                      title: const Text('About Walkplay PEQ Loader'),
+                      title: const Text('About $appName'),
                       subtitle: const Text(
                         'Version, source code, reporting problems',
                       ),
@@ -151,44 +152,66 @@ class _SettingsViewState extends State<SettingsView> {
     ),
   );
 
-  Widget _deviceSection() => Section(
-    title: 'Device',
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-    child: Wrap(
-      spacing: 16,
-      runSpacing: 16,
-      children: [
-        SmallField(
-          label: 'Max filters',
-          text: _maxFilters,
-          width: 260,
-          intOnly: true,
-          helperText:
-              'Filter slots your dongle has (8 on the Protocol Micro). '
-              'Pushes are padded to this many.',
-          onChanged: (t) {
-            setState(() => _maxFilters = t);
-            final v = parseIntText(t);
-            if (v != null && v > 0) _settings.update(maxFilters: v);
-          },
-        ),
-        SmallField(
-          label: 'Hardware buffer (dB)',
-          text: _buffer,
-          width: 260,
-          helperText:
-              'Attenuation the dongle always applies (−5 dB on the '
-              'Protocol Micro). The gain register only holds what the '
-              'preamp needs beyond it.',
-          onChanged: (t) {
-            setState(() => _buffer = t);
-            final v = parseDoubleText(t);
-            if (v != null) _settings.update(bufferDb: v);
-          },
-        ),
-      ],
-    ),
-  );
+  Widget _deviceSection() {
+    final isAndroid =
+        !kIsWeb && Theme.of(context).platform == TargetPlatform.android;
+    return Section(
+      title: 'Device',
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isAndroid)
+            SwitchListTile(
+              title: const Text('Open when device is plugged in'),
+              subtitle: const Text(
+                'Ask to open $appName automatically when a supported USB DAC '
+                'is plugged in.',
+              ),
+              value: _settings.openOnDevicePlug,
+              onChanged: (v) => _settings.update(openOnDevicePlug: v),
+            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, isAndroid ? 4 : 12, 16, 16),
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                SmallField(
+                  label: 'Max filters',
+                  text: _maxFilters,
+                  width: 260,
+                  intOnly: true,
+                  helperText:
+                      'Filter slots your dongle has (8 on the Protocol Micro). '
+                      'Pushes are padded to this many.',
+                  onChanged: (t) {
+                    setState(() => _maxFilters = t);
+                    final v = parseIntText(t);
+                    if (v != null && v > 0) _settings.update(maxFilters: v);
+                  },
+                ),
+                SmallField(
+                  label: 'Hardware buffer (dB)',
+                  text: _buffer,
+                  width: 260,
+                  helperText:
+                      'Attenuation the dongle always applies (−5 dB on the '
+                      'Protocol Micro). The gain register only holds what the '
+                      'preamp needs beyond it.',
+                  onChanged: (t) {
+                    setState(() => _buffer = t);
+                    final v = parseDoubleText(t);
+                    if (v != null) _settings.update(bufferDb: v);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _webSection() => Section(
     title: 'Web App',

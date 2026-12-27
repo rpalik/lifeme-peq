@@ -1,6 +1,6 @@
 {
-    "name": "Walkplay PEQ Loader",
-    "short_name": "PEQ Loader",
+    "name": "MeizuPEQ",
+    "short_name": "MeizuPEQ",
     "start_url": ".",
     "scope": ".",
     "display": "standalone",

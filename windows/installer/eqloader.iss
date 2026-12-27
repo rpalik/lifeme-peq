@@ -6,8 +6,8 @@
 ;        /DOutputDir=. /DOutputName=eqloader-v1.3-windows-x64-setup ^
 ;        windows\installer\eqloader.iss
 
-#define AppName "Walkplay PEQ Loader"
-#define AppExe "eqloader.exe"
+#define AppName "MeizuPEQ"
+#define AppExe "meizupeq.exe"
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -25,7 +25,7 @@
   #define OutputDir "."
 #endif
 #ifndef OutputName
-  #define OutputName "eqloader-setup"
+  #define OutputName "meizupeq-setup"
 #endif
 
 [Setup]
@@ -34,10 +34,10 @@ AppId={{96B73A74-01E4-49C0-A3D6-5E508813FB5B}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppTag}
-AppPublisher=devilAPI
-AppPublisherURL=https://github.com/devilAPI/walkplay-eqloader
-AppSupportURL=https://github.com/devilAPI/walkplay-eqloader/issues
-AppUpdatesURL=https://github.com/devilAPI/walkplay-eqloader/releases
+AppPublisher=rpalik
+AppPublisherURL=https://github.com/rpalik/lifeme-peq
+AppSupportURL=https://github.com/rpalik/lifeme-peq/issues
+AppUpdatesURL=https://github.com/rpalik/lifeme-peq/releases
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}

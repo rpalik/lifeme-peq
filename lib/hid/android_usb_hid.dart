@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'hid.dart';
@@ -6,7 +7,20 @@ import 'hid.dart';
 /// claims the HID interface and keeps polling its interrupt-IN endpoint into a
 /// queue, as the kernel HID driver would on desktop.
 class AndroidUsbHid extends HidBackend {
-  static const _channel = MethodChannel('eqloader/usb_hid');
+  static const _channel = MethodChannel('meizupeq/usb_hid');
+
+  /// Enables or disables the manifest USB attach alias on Android so plugging
+  /// in a supported DAC prompts to open the app only when desired.
+  static Future<void> setOpenOnDevicePlug(bool enabled) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<void>('setOpenOnDevicePlug', {
+        'enabled': enabled,
+      });
+    } on MissingPluginException {
+      // Widget tests running under TargetPlatform.android have no native host.
+    }
+  }
 
   @override
   Future<List<HidDeviceInfo>> enumerate() async {

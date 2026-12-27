@@ -63,13 +63,13 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 #if defined(FLUTTER_VERSION_MAJOR) && defined(FLUTTER_VERSION_MINOR) && defined(FLUTTER_VERSION_PATCH) && defined(FLUTTER_VERSION_BUILD)
 #define VERSION_AS_NUMBER FLUTTER_VERSION_MAJOR,FLUTTER_VERSION_MINOR,FLUTTER_VERSION_PATCH,FLUTTER_VERSION_BUILD
 #else
-#define VERSION_AS_NUMBER 1,0,0,0
+#define VERSION_AS_NUMBER 0,1,0,0
 #endif
 
 #if defined(FLUTTER_VERSION)
 #define VERSION_AS_STRING FLUTTER_VERSION
 #else
-#define VERSION_AS_STRING "1.0.0"
+#define VERSION_AS_STRING "0.1"
 #endif
 
 VS_VERSION_INFO VERSIONINFO
@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.eqloader" "\0"
-            VALUE "FileDescription", "eqloader" "\0"
+            VALUE "CompanyName", "sk.rpalik" "\0"
+            VALUE "FileDescription", "MeizuPEQ" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "eqloader" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.eqloader. All rights reserved." "\0"
-            VALUE "OriginalFilename", "eqloader.exe" "\0"
-            VALUE "ProductName", "eqloader" "\0"
+            VALUE "InternalName", "meizupeq" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 sk.rpalik. All rights reserved." "\0"
+            VALUE "OriginalFilename", "meizupeq.exe" "\0"
+            VALUE "ProductName", "MeizuPEQ" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

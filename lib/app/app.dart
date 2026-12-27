@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_info.dart';
+import '../hid/android_usb_hid.dart';
 import '../hid/hid.dart';
 import '../state/profile_library.dart';
 import '../state/settings.dart';
@@ -26,9 +27,25 @@ class _EqLoaderAppState extends State<EqLoaderApp> {
   late final KeyValueStore _store = widget.store ?? MemoryStore();
   late final _settings = Settings(_store);
   late final _library = ProfileLibrary(_store);
+  bool? _lastOpenOnDevicePlug;
+
+  @override
+  void initState() {
+    super.initState();
+    _settings.addListener(_syncAndroidPlugSetting);
+    _syncAndroidPlugSetting();
+  }
+
+  void _syncAndroidPlugSetting() {
+    final enabled = _settings.openOnDevicePlug;
+    if (_lastOpenOnDevicePlug == enabled) return;
+    _lastOpenOnDevicePlug = enabled;
+    AndroidUsbHid.setOpenOnDevicePlug(enabled);
+  }
 
   @override
   void dispose() {
+    _settings.removeListener(_syncAndroidPlugSetting);
     _settings.dispose();
     _library.dispose();
     super.dispose();

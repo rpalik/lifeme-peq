@@ -1,17 +1,17 @@
 import 'dart:collection';
 import 'dart:typed_data';
 
-import 'package:eqloader/core/band.dart';
-import 'package:eqloader/core/saved_profile.dart';
-import 'package:eqloader/core/walkplay.dart';
-import 'package:eqloader/hid/hid.dart';
-import 'package:eqloader/state/device_controller.dart';
-import 'package:eqloader/state/eq_model.dart';
-import 'package:eqloader/state/profile_library.dart';
-import 'package:eqloader/state/settings.dart';
-import 'package:eqloader/state/store.dart';
-import 'package:eqloader/ui/eq_graph.dart';
-import 'package:eqloader/ui/format.dart';
+import 'package:meizupeq/core/band.dart';
+import 'package:meizupeq/core/saved_profile.dart';
+import 'package:meizupeq/core/walkplay.dart';
+import 'package:meizupeq/hid/hid.dart';
+import 'package:meizupeq/state/device_controller.dart';
+import 'package:meizupeq/state/eq_model.dart';
+import 'package:meizupeq/state/profile_library.dart';
+import 'package:meizupeq/state/settings.dart';
+import 'package:meizupeq/state/store.dart';
+import 'package:meizupeq/ui/eq_graph.dart';
+import 'package:meizupeq/ui/format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 SavedProfile profile(String name, {double preamp = -3, double gain = 4}) =>
@@ -96,9 +96,10 @@ void main() {
     expect(saved.matches(m.preampDb, m.filters), isFalse);
   });
 
-  test('settings persist including volume with 0-100 validation', () {
+  test('settings persist including volume with 0-100 validation and openOnDevicePlug', () {
     final store = MemoryStore();
     expect(Settings(store).volume, 50);
+    expect(Settings(store).openOnDevicePlug, isFalse);
 
     Settings(store).update(
       showFlatReference: false,
@@ -106,6 +107,7 @@ void main() {
       maxFilters: 10,
       bufferDb: -3,
       volume: 89,
+      openOnDevicePlug: true,
     );
     final s = Settings(store);
     expect(s.showFlatReference, isFalse);
@@ -113,11 +115,13 @@ void main() {
     expect(s.maxFilters, 10);
     expect(s.bufferDb, -3);
     expect(s.volume, 89);
+    expect(s.openOnDevicePlug, isTrue);
     expect(Settings(MemoryStore()).maxFilters, defaultMaxFilters);
 
     final badStore = MemoryStore()
-      ..setString('settings', '{"volume": 150}');
+      ..setString('settings', '{"volume": 150, "openOnDevicePlug": "yes"}');
     expect(Settings(badStore).volume, 50);
+    expect(Settings(badStore).openOnDevicePlug, isFalse);
 
     final negStore = MemoryStore()
       ..setString('settings', '{"volume": -5}');

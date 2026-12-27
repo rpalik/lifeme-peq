@@ -1,10 +1,12 @@
-package com.eqloader.eqloader
+package sk.rpalik.meizupeq
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
@@ -25,20 +27,21 @@ import java.util.concurrent.TimeUnit
 /**
  * USB HID bridge for the Dart side (lib/hid/android_usb_hid.dart).
  *
- * Methods on channel "eqloader/usb_hid":
+ * Methods on channel "meizupeq/usb_hid":
  *   enumerate()                 -> list of HID interfaces of attached devices
  *   open(path)                  -> handle (asks for USB permission if needed)
  *   write(handle, data)         -> sends one output report (report id first)
  *   read(handle, timeoutMs)     -> next input report, or null on timeout
  *   close(handle)
+ *   setOpenOnDevicePlug(enabled)-> toggles manifest UsbAttachAlias component
  *
  * `path` is "<deviceName>#<interface index>". Like the kernel HID driver on
  * desktop, an open interface is polled continuously on a reader thread so no
  * input report is lost between read() calls.
  */
 class MainActivity : FlutterActivity() {
-    private val channelName = "eqloader/usb_hid"
-    private val actionUsbPermission = "com.eqloader.eqloader.USB_PERMISSION"
+    private val channelName = "meizupeq/usb_hid"
+    private val actionUsbPermission = "sk.rpalik.meizupeq.USB_PERMISSION"
 
     private val usbManager by lazy { getSystemService(Context.USB_SERVICE) as UsbManager }
     private val executor = Executors.newCachedThreadPool()
@@ -152,7 +155,28 @@ class MainActivity : FlutterActivity() {
                 synchronized(connections) { connections.remove(handle) }?.close()
                 null
             }
+            "setOpenOnDevicePlug" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                setOpenOnDevicePlug(enabled)
+                result.success(null)
+            }
             else -> result.notImplemented()
+        }
+    }
+
+    private fun setOpenOnDevicePlug(enabled: Boolean) {
+        val component = ComponentName(this, "$packageName.UsbAttachAlias")
+        val targetState = if (enabled) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        }
+        if (packageManager.getComponentEnabledSetting(component) != targetState) {
+            packageManager.setComponentEnabledSetting(
+                component,
+                targetState,
+                PackageManager.DONT_KILL_APP,
+            )
         }
     }
 
