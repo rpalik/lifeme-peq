@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 import '../../core/band.dart';
 import '../../core/walkplay.dart';
 import '../../state/device_controller.dart';
@@ -183,5 +185,97 @@ class DeviceCommands {
       }),
     );
     return ok == true;
+  }
+
+  /// Read the active DAC filter and gain mode silently (clearing markers if
+  /// unavailable). Used when opening Filters & Gain or the mobile Device tab.
+  Future<void> loadFilterAndGain() async {
+    if (device.dacBusy) return;
+    device.setDacBusy(true);
+    try {
+      final read = await device.withDevice((dev, info) async {
+        DacFilter? filter;
+        DacGain? gain;
+        try {
+          filter = await dev.readDacFilter();
+        } catch (e) {
+          _log('Could not read DAC filter: ${errorText(e)}');
+        }
+        try {
+          gain = await dev.readGainMode(productName: info.product);
+        } catch (e) {
+          _log('Could not read DAC gain: ${errorText(e)}');
+        }
+        return (filter: filter, gain: gain, product: info.product);
+      });
+      if (read.filter != null) {
+        _log('DAC filter: ${read.filter!.label}');
+      }
+      if (read.gain != null) {
+        _log('DAC gain: ${read.gain!.label}');
+      }
+      device.updateDacState(
+        filter: read.filter,
+        clearFilter: read.filter == null,
+        gain: read.gain,
+        clearGain: read.gain == null,
+        productName: read.product,
+      );
+    } catch (e) {
+      _log('Could not read filter/gain: ${errorText(e)}');
+      device.updateDacState(clearFilter: true, clearGain: true);
+    } finally {
+      device.setDacBusy(false);
+    }
+  }
+
+  /// Switch the DAC filter; moves marker on success or hides it on failure.
+  Future<void> setDacFilter(DacFilter filter) async {
+    if (device.dacBusy) return;
+    device.setDacBusy(true);
+    try {
+      final product = await device.withDevice((dev, info) async {
+        await dev.writeDacFilter(filter);
+        return info.product;
+      });
+      _log('DAC filter set to ${filter.label}');
+      device.updateDacState(filter: filter, productName: product);
+    } catch (e) {
+      final text = errorText(e);
+      _log('ERROR: $text');
+      device.updateDacState(clearFilter: true);
+      if (host.context.mounted) {
+        ScaffoldMessenger.of(
+          host.context,
+        ).showSnackBar(SnackBar(content: Text(text)));
+      }
+    } finally {
+      device.setDacBusy(false);
+    }
+  }
+
+  /// Switch the DAC gain mode; moves marker on success or hides it on failure.
+  Future<void> setDacGain(DacGain gain) async {
+    if (device.dacBusy) return;
+    device.setDacBusy(true);
+    try {
+      final product = await device.withDevice((dev, info) async {
+        await dev.writeGainMode(gain, productName: info.product);
+        return info.product;
+      });
+      _log('DAC gain set to ${gain.label}');
+      device.updateDacState(gain: gain, productName: product);
+    } catch (e) {
+      final text = errorText(e);
+      _log('ERROR: $text');
+      device.updateDacState(clearGain: true);
+      if (host.context.mounted) {
+        ScaffoldMessenger.of(
+          host.context,
+        ).showSnackBar(SnackBar(content: Text(text)));
+      }
+    } finally {
+      device.setDacBusy(false);
+    }
   }
 }

@@ -161,20 +161,20 @@ void main() {
   test('the slot map follows the device, even one found by VID/PID', () async {
     const dongle = HidDeviceInfo(
       vendorId: walkplayVendorId,
-      productId: 0xC20F,
-      interfaceNumber: 3,
-      product: 'Protocol Micro',
-      manufacturer: 'Walkplay',
+      productId: meizuHs1ProductId,
+      interfaceNumber: 0,
+      product: 'lifeme HS1',
+      manufacturer: 'Lifeme',
       path: 'fake',
     );
     final device = DeviceController(_FakeHid([dongle]), (_) {});
     expect(device.deviceKey, isNull);
-    device.setText(pid: '0xc20f');
-    expect(device.deviceKey, '3302:C20F');
+    device.setText(pid: '0x43d8');
+    expect(device.deviceKey, '3302:43D8');
     device.setText(pid: '');
     await device.withDevice((dev, info) async {});
     expect(device.lastUsed, same(dongle));
-    expect(device.deviceKey, '3302:C20F');
+    expect(device.deviceKey, '3302:43D8');
   });
 
   group('WalkplayDevice HS1 Pro volume handling', () {
@@ -283,6 +283,124 @@ void main() {
       expect(customVolPkt.sublist(0, 6), [reportId, 0x01, cmdGlobalGain, 0x02, 42, 0x00]);
     });
   });
+
+  group('Lifeme DAC filter & gain and device filtering', () {
+    test('DeviceController restricts enumeration and connection to Lifeme devices', () async {
+      const nonLifeme = HidDeviceInfo(
+        vendorId: walkplayVendorId,
+        productId: 0xC20F,
+        interfaceNumber: 3,
+        product: 'Protocol Micro',
+        manufacturer: 'Other',
+        path: 'other',
+      );
+      const lifeme = HidDeviceInfo(
+        vendorId: walkplayVendorId,
+        productId: meizuHs1ProProductId,
+        interfaceNumber: 0,
+        product: 'lifeme HS1 Pro',
+        manufacturer: 'TTGK Technology',
+        path: 'hs1pro',
+      );
+
+      final onlyOther = DeviceController(_FakeHid([nonLifeme]), (_) {});
+      await onlyOther.refresh();
+      expect(onlyOther.devices, isEmpty);
+      await expectLater(
+        onlyOther.withDevice((dev, info) async {}),
+        throwsStateError,
+      );
+
+      final mixed = DeviceController(_FakeHid([nonLifeme, lifeme]), (_) {});
+      await mixed.refresh();
+      expect(mixed.devices, [lifeme]);
+    });
+
+    test('DacFilter & DacGain Pro vs non-Pro mapping and isolation from PEQ', () async {
+      expect(
+        DacFilter.values.map((f) => f.label).toList(),
+        ['FAST-LL', 'FAST-PC', 'SLOW-LL', 'SLOW-PC', 'NON OS'],
+      );
+      expect(
+        DacGain.optionsFor('lifeme HS1 Pro'),
+        [DacGain.low, DacGain.medium, DacGain.high],
+      );
+      expect(
+        DacGain.optionsFor('lifeme HS1'),
+        [DacGain.low, DacGain.high],
+      );
+
+      // Pro DAC: Low=0, Medium=1, High=2.
+      final proConn = _RecordingConnection(
+        volumeByte: 60,
+        filterCode: 3,
+        gainCode: 1,
+      );
+      final proDev = WalkplayDevice(
+        proConn,
+        (_) {},
+        productId: meizuHs1ProProductId,
+        dacReconfigSettle: Duration.zero,
+      );
+
+      expect(await proDev.readDacFilter(), DacFilter.slowLl);
+      expect(
+        await proDev.readGainMode(productName: 'lifeme HS1 Pro'),
+        DacGain.medium,
+      );
+
+      await proDev.writeDacFilter(DacFilter.fastLl);
+      expect(proConn.filterCode, 1);
+      expect(
+        proConn.written.where((p) => p[1] == 0x01).map((p) => p[2]).toList(),
+        [cmdDacFilter],
+      );
+
+      await proDev.writeGainMode(DacGain.high, productName: 'lifeme HS1 Pro');
+      expect(proConn.gainCode, 2);
+      expect(proConn.volumeByte, 60);
+
+      // Pushing EQ must not write DAC filter or gain commands.
+      proConn.written.clear();
+      await proDev.push(
+        0,
+        -1.0,
+        padForPush([Band(type: 'PK', freq: 1000, gain: 2.0, q: 1.0)], 8),
+        volume: 60,
+        activateSlot: true,
+      );
+      final pushCmds = [for (final p in proConn.written) p[2]];
+      expect(pushCmds, isNot(contains(cmdDacFilter)));
+      expect(pushCmds, isNot(contains(cmdGainMode)));
+      expect(proConn.filterCode, 1);
+      expect(proConn.gainCode, 2);
+
+      // Write failure throws StateError when device rejects the value.
+      proConn.failFilterWrite = true;
+      await expectLater(
+        proDev.writeDacFilter(DacFilter.nonOs),
+        throwsStateError,
+      );
+
+      // Non-Pro DAC: Low=0, High=1.
+      final stdConn = _RecordingConnection(filterCode: 3, gainCode: 0);
+      final stdDev = WalkplayDevice(
+        stdConn,
+        (_) {},
+        productId: meizuHs1ProductId,
+        dacReconfigSettle: Duration.zero,
+      );
+      await stdDev.writeGainMode(DacGain.high, productName: 'lifeme HS1');
+      final stdGainPkt = stdConn.written.lastWhere(
+        (p) => p[1] == 0x01 && p[2] == cmdGainMode,
+      );
+      expect(stdGainPkt.sublist(0, 5), [reportId, 0x01, cmdGainMode, 0x01, 1]);
+      expect(
+        await stdDev.readGainMode(productName: 'lifeme HS1'),
+        DacGain.high,
+      );
+    });
+  });
 }
 
 class _SingleConnHid extends HidBackend {
@@ -321,17 +439,28 @@ class _NoConnection extends HidConnection {
 
 class _RecordingConnection extends HidConnection {
   int volumeByte;
+  int filterCode;
+  int gainCode;
+  bool failFilterWrite = false;
+  bool failGainWrite = false;
   final int globalGainByte;
   final List<Uint8List> written = [];
   final _replies = Queue<Uint8List>();
 
-  _RecordingConnection({this.volumeByte = 0, this.globalGainByte = 0});
+  _RecordingConnection({
+    this.volumeByte = 0,
+    this.filterCode = 3,
+    this.gainCode = 1,
+    this.globalGainByte = 0,
+  });
 
   @override
   Future<void> write(Uint8List data) async {
     written.add(Uint8List.fromList(data));
     if (data[1] == 0x01) {
       if (data[2] == cmdGlobalGain) volumeByte = data[4];
+      if (data[2] == cmdDacFilter && !failFilterWrite) filterCode = data[4];
+      if (data[2] == cmdGainMode && !failGainWrite) gainCode = data[4];
       return;
     }
     if (data[1] != 0x80) return;
@@ -352,6 +481,12 @@ class _RecordingConnection extends HidConnection {
         reply[3] = 0x02;
         reply[4] = volumeByte;
         reply[5] = globalGainByte;
+      case cmdDacFilter:
+        reply[3] = 0x00;
+        reply[4] = filterCode;
+      case cmdGainMode:
+        reply[3] = 0x00;
+        reply[4] = gainCode;
     }
     _replies.add(reply);
   }

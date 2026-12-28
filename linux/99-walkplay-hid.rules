@@ -1,4 +1,4 @@
-# Give the logged-in user access to Walkplay-based USB DAC dongles (vendor
+# Give the logged-in user access to Lifeme-based USB DAC dongles (vendor
 # 0x3302) through hidraw, so the app can talk to them without root.
 #
 #   sudo cp linux/99-walkplay-hid.rules /etc/udev/rules.d/

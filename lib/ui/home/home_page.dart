@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../widgets/select_builder.dart';
 import 'home_controller.dart';
 import 'layouts.dart';
+import 'panels/filters_gain_panels.dart';
 
 /// The editor: owns the EQ and the device connection, wires shortcuts and
 /// the quit confirmation, and lays the panels out for the window size.
@@ -75,6 +76,13 @@ class _HomePageState extends State<HomePage> with TaskRunner<HomePage> {
 
   Future<AppExitResponse> _onExitRequested() async =>
       await _home.confirmQuit() ? AppExitResponse.exit : AppExitResponse.cancel;
+
+  void _openFiltersAndGain() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          FiltersGainPage(device: _device, commands: _home.deviceCommands),
+    ),
+  );
 
   void _openSettings() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -167,13 +175,19 @@ class _HomePageState extends State<HomePage> with TaskRunner<HomePage> {
           ],
         ),
       ),
-      // Phones have Settings in the tab bar.
-      if (!form.isPhone)
+      // Phones have Filters & Gain and Settings inside tabs.
+      if (!form.isPhone) ...[
+        IconButton(
+          tooltip: 'Filters & Gain',
+          icon: const Icon(Icons.tune),
+          onPressed: _openFiltersAndGain,
+        ),
         IconButton(
           tooltip: 'Settings',
           icon: const Icon(Icons.settings_outlined),
           onPressed: _openSettings,
         ),
+      ],
       const SizedBox(width: 4),
     ],
   );

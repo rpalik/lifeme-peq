@@ -114,7 +114,7 @@ class _DeviceList extends StatelessWidget {
           device.unavailableReason ??
               (device.backend.needsAccessRequest
                   ? '(click Connect Device to choose your dongle)'
-                  : '(no Walkplay-vendor devices found)'),
+                  : '(no Lifeme devices found)'),
           style: const TextStyle(color: Palette.muted),
           textAlign: TextAlign.center,
         ),

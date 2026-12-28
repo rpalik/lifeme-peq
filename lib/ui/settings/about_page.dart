@@ -85,8 +85,8 @@ class AboutPage extends StatelessWidget {
               const Padding(
                 padding: EdgeInsets.all(16),
                 child: Text(
-                  'An independent project, not affiliated with Walkplay or '
-                  'Crinear. Pushing an EQ writes to your dongle\'s flash.',
+                  'An independent project, not affiliated with Lifeme or '
+                  'Meizu. Pushing an EQ writes to your dongle\'s flash.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Palette.muted, fontSize: 12),
                 ),
@@ -128,7 +128,7 @@ class AboutPage extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         const Text(
-          'Edit parametric EQ and push it to Walkplay-based USB DAC '
+          'Edit parametric EQ and push it to Lifeme-based USB DAC '
           'dongles Meizu Lifeme Mblu, without the '
           'vendor\'s app. Generates EQ from headphone measurements '
           'with AutoEQ.',

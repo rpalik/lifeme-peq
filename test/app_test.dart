@@ -242,7 +242,7 @@ void main() {
     expect(find.textContaining('Firmware version: 1.7'), findsOneWidget);
     expect(find.textContaining('Active EQ slot: 2'), findsOneWidget);
     expect(
-      find.textContaining('Protocol Micro (0x3302:0xC20F)'),
+      find.textContaining('lifeme Micro (0x3302:0xC20F)'),
       findsOneWidget,
     );
   });
@@ -390,6 +390,213 @@ void main() {
 
     expect(find.text('Open when device is plugged in'), findsNothing);
   }, variant: TargetPlatformVariant({TargetPlatform.windows}));
+
+  testWidgets('Desktop Filters & Gain shows options, Pro 3 gain levels, moves and clears markers', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final dongle = FakeHs1Pro(volume: 60, filterCode: 3, gainCode: 1);
+    await tester.pumpWidget(EqLoaderApp(backend: dongle));
+    await tester.pumpAndSettle();
+
+    final fgBtn = find.byTooltip('Filters & Gain');
+    final settingsBtn = find.byTooltip('Settings');
+    expect(fgBtn, findsOneWidget);
+    expect(settingsBtn, findsOneWidget);
+    expect(
+      tester.getCenter(fgBtn).dx,
+      lessThan(tester.getCenter(settingsBtn).dx),
+    );
+    // Filter & gain are only queried after switching to Filters & Gain.
+    expect(dongle.readCommands, isNot(contains(cmdDacFilter)));
+    expect(dongle.readCommands, isNot(contains(cmdGainMode)));
+
+    await tester.tap(fgBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Filters & Gain'), findsOneWidget);
+    expect(find.text('FILTERS'), findsOneWidget);
+    expect(find.text('GAIN'), findsOneWidget);
+    for (final label in ['FAST-LL', 'FAST-PC', 'SLOW-LL', 'SLOW-PC', 'NON OS']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    for (final label in ['Low', 'Medium', 'High']) {
+      expect(find.text(label), findsOneWidget);
+    }
+
+    // Active markers on SLOW-LL and Medium only.
+    expect(find.byIcon(Icons.check), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'SLOW-LL'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'Medium'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+
+    // Switch filter -> marker moves without touching PEQ/volume.
+    await tester.tap(find.text('FAST-LL'));
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+    expect(dongle.filterCode, 1);
+    expect(dongle.lastWrittenVolume, isNull);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'FAST-LL'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'SLOW-LL'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsNothing,
+    );
+
+    // Switch gain -> marker moves to High.
+    await tester.tap(find.text('High'));
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+    expect(dongle.gainCode, 2);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'High'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+
+    // Failed filter write hides the filter marker cleanly.
+    dongle.failFilterWrite = true;
+    await tester.tap(find.text('NON OS'));
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsOneWidget); // only High remains
+  });
+
+  testWidgets('Non-Pro Lifeme device shows 2 gain levels (Low, High)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final dongle = FakeHs1Pro.nonPro(filterCode: 3, gainCode: 1);
+    await tester.pumpWidget(EqLoaderApp(backend: dongle));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Filters & Gain'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Low'), findsOneWidget);
+    expect(find.text('Medium'), findsNothing);
+    expect(find.text('High'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'High'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Phone Device tab shows Filters & Gain above Push Settings and reads on tab select', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final dongle = FakeHs1Pro(filterCode: 3, gainCode: 1);
+    await tester.pumpWidget(EqLoaderApp(backend: dongle));
+    await tester.pumpAndSettle();
+
+    // Still on EQ tab: filter/gain must not have been queried yet.
+    expect(dongle.readCommands, isNot(contains(cmdDacFilter)));
+    expect(dongle.readCommands, isNot(contains(cmdGainMode)));
+
+    await tester.tap(find.text('Device'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('FILTERS'), findsOneWidget);
+    expect(find.text('GAIN'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('FILTERS')).dy,
+      lessThan(tester.getTopLeft(find.text('GAIN')).dy),
+    );
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'SLOW-LL'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'Medium'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.text('FAST-PC'));
+    await tester.tap(find.text('FAST-PC'));
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+    expect(dongle.filterCode, 2);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'FAST-PC'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+
+    // Simulate gain write failure -> gain marker disappears while filter stays.
+    dongle.failGainWrite = true;
+    await tester.ensureVisible(find.text('Low'));
+    await tester.tap(find.text('Low'));
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsNothing); // visible GAIN items cleared
+    await tester.scrollUntilVisible(
+      find.text('FAST-PC'),
+      -100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'FAST-PC'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+
+    // Push Settings appears below Filters & Gain in the Device tab.
+    await tester.scrollUntilVisible(
+      find.text('PUSH SETTINGS'),
+      60,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('PUSH SETTINGS'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('GAIN')).dy,
+      lessThan(tester.getTopLeft(find.text('PUSH SETTINGS')).dy),
+    );
+  }, variant: TargetPlatformVariant({TargetPlatform.android}));
 }
 
 /// Scroll the page (the outermost scrollable) until [text] is built; in
@@ -411,8 +618,8 @@ class FakeDongle extends HidBackend implements HidConnection {
     vendorId: walkplayVendorId,
     productId: 0xC20F,
     interfaceNumber: 3,
-    product: 'Protocol Micro',
-    manufacturer: 'Walkplay',
+    product: 'lifeme Micro',
+    manufacturer: 'Lifeme',
     path: 'fake',
   );
 
@@ -453,14 +660,37 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
     path: 'fake_hs1',
   );
 
+  static const nonProInfo = HidDeviceInfo(
+    vendorId: walkplayVendorId,
+    productId: meizuHs1ProductId,
+    interfaceNumber: 0,
+    product: 'lifeme HS1',
+    manufacturer: 'TTGK Technology',
+    path: 'fake_hs1_std',
+  );
+
+  final HidDeviceInfo deviceInfo;
   int volume;
+  int filterCode;
+  int gainCode;
+  bool failFilterWrite = false;
+  bool failGainWrite = false;
   int? lastWrittenVolume;
+  final List<int> readCommands = [];
   final _replies = Queue<Uint8List>();
 
-  FakeHs1Pro({this.volume = 50});
+  FakeHs1Pro({
+    this.volume = 50,
+    this.filterCode = 3,
+    this.gainCode = 1,
+    this.deviceInfo = info,
+  });
+
+  FakeHs1Pro.nonPro({this.volume = 50, this.filterCode = 3, this.gainCode = 0})
+    : deviceInfo = nonProInfo;
 
   @override
-  Future<List<HidDeviceInfo>> enumerate() async => [info];
+  Future<List<HidDeviceInfo>> enumerate() async => [deviceInfo];
 
   @override
   Future<HidConnection> open(HidDeviceInfo device) async => this;
@@ -473,9 +703,14 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
       if (cmd == cmdGlobalGain) {
         volume = data[4];
         lastWrittenVolume = volume;
+      } else if (cmd == cmdDacFilter && !failFilterWrite) {
+        filterCode = data[4];
+      } else if (cmd == cmdGainMode && !failGainWrite) {
+        gainCode = data[4];
       }
       return;
     }
+    if (rw == 0x80) readCommands.add(cmd);
     final reply = Uint8List(reportLength + 1)
       ..[0] = reportId
       ..[1] = 0x80
@@ -494,6 +729,12 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
         reply[3] = 0x02;
         reply[4] = volume & 0xFF;
         reply[5] = 0x00;
+      case cmdDacFilter:
+        reply[3] = 0x00;
+        reply[4] = filterCode;
+      case cmdGainMode:
+        reply[3] = 0x00;
+        reply[4] = gainCode;
     }
     _replies.add(reply);
   }

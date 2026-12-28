@@ -1,4 +1,4 @@
-/// Device protocol (Walkplay HID), ported from logic/eqloader.py.
+/// Device protocol (Lifeme HID), ported from logic/eqloader.py.
 library;
 
 import 'dart:math' as math;
@@ -13,9 +13,15 @@ const meizuHs1ProProductId = 0x43D7;
 const meizuHs1ProductId = 0x43D8;
 const lifemeProductIds = {meizuHs1ProProductId, meizuHs1ProductId};
 
+bool isLifemeDeviceName(String? productName) =>
+    productName != null && productName.toLowerCase().contains('lifeme');
+
+bool isProDeviceName(String? productName) =>
+    productName != null && productName.toLowerCase().contains('pro');
+
 bool isLifemeDevice({int? productId, String? productName}) =>
     (productId != null && lifemeProductIds.contains(productId)) ||
-    (productName != null && productName.toLowerCase().contains('lifeme'));
+    isLifemeDeviceName(productName);
 
 const reportId = 0x4B;
 const _read = 0x80;
@@ -29,6 +35,67 @@ const cmdCommit = 0x04;
 const cmdPeqValues = 0x09;
 const cmdTempWrite = 0x0A;
 const cmdVersion = 0x0C;
+const cmdDacFilter = 0x11;
+const cmdGainMode = 0x19;
+const defaultDacReconfigSettle = Duration(milliseconds: 700);
+
+/// Hardware DAC digital interpolation filters, in UI display order.
+enum DacFilter {
+  fastLl(1, 'FAST-LL'),
+  fastPc(2, 'FAST-PC'),
+  slowLl(3, 'SLOW-LL'),
+  slowPc(4, 'SLOW-PC'),
+  nonOs(5, 'NON OS');
+
+  final int code;
+  final String label;
+  const DacFilter(this.code, this.label);
+
+  static DacFilter? fromCode(int code) {
+    for (final f in values) {
+      if (f.code == code) return f;
+    }
+    return null;
+  }
+}
+
+/// Hardware DAC output gain levels. Devices with "Pro" in their name support
+/// Low, Medium, High (0, 1, 2); non-Pro devices support Low, High (0, 1).
+enum DacGain {
+  low('Low'),
+  medium('Medium'),
+  high('High');
+
+  final String label;
+  const DacGain(this.label);
+
+  static List<DacGain> optionsFor(String? productName) =>
+      isProDeviceName(productName)
+      ? const [low, medium, high]
+      : const [low, high];
+
+  int codeFor(String? productName) => switch (this) {
+    low => 0,
+    medium => 1,
+    high => isProDeviceName(productName) ? 2 : 1,
+  };
+
+  static DacGain? fromCode(int code, String? productName) {
+    if (isProDeviceName(productName)) {
+      return switch (code) {
+        0 => low,
+        1 => medium,
+        2 => high,
+        _ => null,
+      };
+    }
+    return switch (code) {
+      0 => low,
+      1 => high,
+      _ => null,
+    };
+  }
+}
 
 const filterTypeToByte = {'LSQ': 1, 'PK': 2, 'HSQ': 3, 'LP': 4, 'HP': 5};
 final byteToFilterType = {
@@ -143,14 +210,21 @@ class PullResult {
 
 Future<void> _sleep(int ms) => Future.delayed(Duration(milliseconds: ms));
 
-/// One open Walkplay device.
+/// One open Lifeme device.
 class WalkplayDevice {
   final HidConnection conn;
   final Logger log;
   final int? productId;
   final String? productName;
+  final Duration dacReconfigSettle;
 
-  WalkplayDevice(this.conn, this.log, {this.productId, this.productName});
+  WalkplayDevice(
+    this.conn,
+    this.log, {
+    this.productId,
+    this.productName,
+    this.dacReconfigSettle = defaultDacReconfigSettle,
+  });
 
   bool get _usesVolumeRegister =>
       isLifemeDevice(productId: productId, productName: productName);
@@ -269,6 +343,53 @@ class WalkplayDevice {
   Future<int> readVolume() async {
     final resp = await _query([_read, cmdGlobalGain, 0x00], cmdGlobalGain, 1.5);
     return resp[3] | (resp[4] << 8);
+  }
+
+  /// Read the active DAC interpolation filter (cmd 0x11), or null if unknown.
+  Future<DacFilter?> readDacFilter() async {
+    final resp = await _query([_read, cmdDacFilter, _end], cmdDacFilter, 1.5);
+    return resp.length > 3 ? DacFilter.fromCode(resp[3]) : null;
+  }
+
+  /// Switch the DAC interpolation filter (cmd 0x11) without touching PEQ or
+  /// volume, then wait for codec settle and verify the read-back value.
+  Future<void> writeDacFilter(DacFilter filter) async {
+    await sendReport([_write, cmdDacFilter, 0x01, filter.code]);
+    if (dacReconfigSettle > Duration.zero) {
+      await Future<void>.delayed(dacReconfigSettle);
+    }
+    final actual = await readDacFilter();
+    if (actual != filter) {
+      throw StateError(
+        'Device did not apply DAC filter ${filter.label} '
+        '(read back ${actual?.label ?? 'unknown'})',
+      );
+    }
+  }
+
+  /// Read the active DAC output gain mode (cmd 0x19), or null if unknown.
+  Future<DacGain?> readGainMode({String? productName}) async {
+    final resp = await _query([_read, cmdGainMode, _end], cmdGainMode, 1.5);
+    return resp.length > 3
+        ? DacGain.fromCode(resp[3], productName ?? this.productName)
+        : null;
+  }
+
+  /// Switch the DAC output gain mode (cmd 0x19) without touching PEQ or
+  /// volume, then wait for codec settle and verify the read-back value.
+  Future<void> writeGainMode(DacGain gain, {String? productName}) async {
+    final name = productName ?? this.productName;
+    await sendReport([_write, cmdGainMode, 0x01, gain.codeFor(name)]);
+    if (dacReconfigSettle > Duration.zero) {
+      await Future<void>.delayed(dacReconfigSettle);
+    }
+    final actual = await readGainMode(productName: name);
+    if (actual != gain) {
+      throw StateError(
+        'Device did not apply DAC gain ${gain.label} '
+        '(read back ${actual?.label ?? 'unknown'})',
+      );
+    }
   }
 
   /// Write [filters] to [slot], set the gain/volume register, and flash.

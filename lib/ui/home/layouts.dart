@@ -8,6 +8,7 @@ import 'panels/action_buttons.dart';
 import 'panels/band_editor_panel.dart';
 import 'panels/band_list_panel.dart';
 import 'panels/device_panel.dart';
+import 'panels/filters_gain_panels.dart';
 import 'panels/library_panel.dart';
 import 'panels/push_panels.dart';
 
@@ -81,12 +82,19 @@ class _PhoneLayoutState extends State<PhoneLayout> {
     (Icons.settings_outlined, 'Settings'),
   ];
 
+  static const _deviceTab = 1;
   static const _settingsTab = 3;
 
   /// Settings has nothing to do with the curve, so it gets the whole screen.
   bool get _showGraph => _tab != _settingsTab;
 
-  void _select(int i) => setState(() => _tab = i);
+  void _select(int i) {
+    if (_tab == i) return;
+    setState(() => _tab = i);
+    if (i == _deviceTab) {
+      HomeScope.of(context).deviceCommands.loadFilterAndGain();
+    }
+  }
 
   Widget _tabView(int columns) {
     final home = HomeScope.of(context);
@@ -120,6 +128,10 @@ class _PhoneLayoutState extends State<PhoneLayout> {
             columns: columns,
             actions: [home.push, home.loadFromDevice],
           ),
+          _gap,
+          const FiltersSection(),
+          _gap,
+          const GainSection(),
           _gap,
           const Section(
             title: 'Push Settings',

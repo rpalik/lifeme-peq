@@ -6,7 +6,7 @@
     "display": "standalone",
     "background_color": "#14161A",
     "theme_color": "#14161A",
-    "description": "Edit parametric EQ and push it to Walkplay-based USB DAC dongles from the browser.",
+    "description": "Edit parametric EQ and push it to Lifeme-based USB DAC dongles from the browser.",
     "categories": ["music", "utilities"],
     "prefer_related_applications": false,
     "icons": [

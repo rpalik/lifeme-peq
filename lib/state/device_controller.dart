@@ -31,11 +31,27 @@ class DeviceController extends ChangeNotifier {
   String enableSlotText = '0';
   String volumeText;
 
+  /// Active DAC filter and gain read from (or written to) the device. Null
+  /// means unknown or a failed read/write, so no marker is displayed.
+  DacFilter? activeFilter;
+  DacGain? activeGain;
+  String? _dacProductName;
+  bool dacBusy = false;
+
   int get pushSlot => parseIntText(pushSlotText, 0)!;
   int get enableSlot => parseIntText(enableSlotText, 0)!;
 
   /// Parsed integer volume 0..100, falling back to [defaultVolume] (50) on any invalid value.
   int get volume => parseValidVolume(volumeText);
+
+  /// Product name of the target device, used to determine 2 vs 3 gain levels.
+  String? get activeProductName =>
+      selected?.product ??
+      _dacProductName ??
+      lastUsed?.product ??
+      (devices.length == 1 ? devices.first.product : null);
+
+  List<DacGain> get gainOptions => DacGain.optionsFor(activeProductName);
 
   /// Null when HID works here, else why it doesn't.
   String? get unavailableReason => backend.unavailableReason;
@@ -95,12 +111,13 @@ class DeviceController extends ChangeNotifier {
     try {
       if (unavailableReason == null) {
         devices = (await backend.enumerate())
-            .where(
-              (d) =>
-                  d.vendorId == walkplayVendorId ||
-                  d.product.toLowerCase().contains('lifeme'),
-            )
+            .where((d) => isLifemeDeviceName(d.product))
             .toList();
+      }
+      if (devices.isEmpty) {
+        activeFilter = null;
+        activeGain = null;
+        _dacProductName = null;
       }
     } finally {
       loaded = true;
@@ -112,9 +129,44 @@ class DeviceController extends ChangeNotifier {
   Future<void> requestAccess() => backend.requestAccess(walkplayVendorId);
 
   void select(HidDeviceInfo d) {
+    final changed = selected?.path != d.path;
     selected = d;
     vidText = '0x${hex4(d.vendorId)}';
     pidText = '0x${hex4(d.productId)}';
+    if (changed) {
+      activeFilter = null;
+      activeGain = null;
+      _dacProductName = d.product;
+    }
+    notifyListeners();
+  }
+
+  void setDacBusy(bool busy) {
+    if (dacBusy == busy) return;
+    dacBusy = busy;
+    notifyListeners();
+  }
+
+  void updateDacState({
+    DacFilter? filter,
+    bool clearFilter = false,
+    DacGain? gain,
+    bool clearGain = false,
+    String? productName,
+  }) {
+    if (clearFilter) {
+      activeFilter = null;
+    } else if (filter != null) {
+      activeFilter = filter;
+    }
+    if (clearGain) {
+      activeGain = null;
+    } else if (gain != null) {
+      activeGain = gain;
+    }
+    if (productName != null && productName.isNotEmpty) {
+      _dacProductName = productName;
+    }
     notifyListeners();
   }
 
@@ -152,12 +204,18 @@ class DeviceController extends ChangeNotifier {
   }
 
   Future<HidDeviceInfo> _find(int vid, int? pid) async {
-    final candidates = (await backend.enumerate())
+    final all = (await backend.enumerate())
+        .where((d) => isLifemeDeviceName(d.product))
+        .toList();
+    var candidates = all
         .where((d) => d.vendorId == vid && (pid == null || d.productId == pid))
         .toList();
+    if (candidates.isEmpty && vid == walkplayVendorId && pid == null) {
+      candidates = all;
+    }
     if (candidates.isEmpty) {
       throw StateError(
-        'No HID device found with vendor id 0x${hex4(vid)}'
+        'No Lifeme HID device found with vendor id 0x${hex4(vid)}'
         '${pid != null ? ' and product id 0x${hex4(pid)}' : ''}. '
         '${backend.needsAccessRequest ? 'Click Connect Device to choose it' : 'Refresh the device list, or set VID/PID manually'}.',
       );
@@ -167,7 +225,7 @@ class DeviceController extends ChangeNotifier {
           .map((d) => '0x${hex4(d.productId)} (${d.product})')
           .join(', ');
       log(
-        'Warning: multiple Walkplay devices/interfaces found ($names). '
+        'Warning: multiple Lifeme devices/interfaces found ($names). '
         'Using the first one. Select a specific device in the list, or set PID.',
       );
     }
