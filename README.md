@@ -2,6 +2,9 @@
 
 A dedicated, fully functional cross-platform application (`v0.2`) for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software.
 
+> **Web App (WebHID):** [**Launch MeizuPEQ Online**](https://rpalik.github.io/lifeme-peq/) *(desktop Chrome, Edge, Opera, Chromium)*  
+> **Desktop & Mobile Downloads:** [**Windows & Android Releases (`v0.2`)**](https://github.com/rpalik/lifeme-peq/releases)
+
 ## Known Devices
 
 | VID | PID | Device Name | Status |
@@ -56,7 +59,7 @@ Install the APK from [Releases](https://github.com/rpalik/lifeme-peq/releases) a
 
 ### Web (WebHID)
 
-Open the hosted web app in a Chromium-based desktop browser (Chrome, Edge, Opera, or Chromium). Click **Connect Device** in the **Device** panel to grant USB HID access to your Lifeme DAC. Once loaded, the app can also be installed from **Settings → Web App** (or the browser's install button) for offline use.
+Open [**MeizuPEQ Web App**](https://rpalik.github.io/lifeme-peq/) in a Chromium-based desktop browser (Chrome, Edge, Opera, or Chromium). Click **Connect Device** in the **Device** panel to grant USB HID access to your Lifeme DAC. Once loaded, the app can also be installed from **Settings → Web App** (or the browser's install button) for offline use.
 
 ## Usage
 
