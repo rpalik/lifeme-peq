@@ -1,12 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import '../core/band.dart';
 import '../core/walkplay.dart';
 import '../hid/hid.dart';
 import 'eq_model.dart';
 import 'settings.dart';
 
-/// The dongle side: device list, which device to talk to, and the slot
-/// fields. Errors are thrown to the caller, which reports them.
+/// The dongle side: device list, which device to talk to, and active hardware
+/// state. Errors are thrown to the caller, which reports them.
 class DeviceController extends ChangeNotifier {
   final HidBackend backend;
   final void Function(String) log;
@@ -27,22 +30,29 @@ class DeviceController extends ChangeNotifier {
   // Kept as typed text, parsed at use (hex VID/PID accepted).
   String vidText = '0x${hex4(walkplayVendorId)}';
   String pidText = '';
-  String pushSlotText = '0';
-  String enableSlotText = '0';
   String volumeText;
 
-  /// Active DAC filter and gain read from (or written to) the device. Null
-  /// means unknown or a failed read/write, so no marker is displayed.
+  /// Active DAC filter, gain, and EQ preset read from (or written to) the
+  /// device. Null means unknown or a failed read/write, so no mark is shown.
   DacFilter? activeFilter;
   DacGain? activeGain;
+  EqPreset? activePreset;
   String? _dacProductName;
   bool dacBusy = false;
-
-  int get pushSlot => parseIntText(pushSlotText, 0)!;
-  int get enableSlot => parseIntText(enableSlotText, 0)!;
+  bool eqBusy = false;
+  final Map<String, List<Band>> _cachedUserBands = {};
+  Future<void> _pendingOp = Future.value();
 
   /// Parsed integer volume 0..100, falling back to [defaultVolume] (50) on any invalid value.
   int get volume => parseValidVolume(volumeText);
+
+  List<Band>? cachedUserBandsFor(String? key) =>
+      key == null ? null : _cachedUserBands[key];
+
+  void cacheUserBands(String? key, List<Band> bands) {
+    if (key == null || bands.isEmpty) return;
+    _cachedUserBands[key] = List<Band>.unmodifiable(bands);
+  }
 
   /// Product name of the target device, used to determine 2 vs 3 gain levels.
   String? get activeProductName =>
@@ -75,14 +85,10 @@ class DeviceController extends ChangeNotifier {
   void setText({
     String? vid,
     String? pid,
-    String? pushSlot,
-    String? enableSlot,
     String? volume,
   }) {
     vidText = vid ?? vidText;
     pidText = pid ?? pidText;
-    pushSlotText = pushSlot ?? pushSlotText;
-    enableSlotText = enableSlot ?? enableSlotText;
     if (volume != null) {
       volumeText = volume;
       _settings?.update(volume: this.volume);
@@ -117,6 +123,7 @@ class DeviceController extends ChangeNotifier {
       if (devices.isEmpty) {
         activeFilter = null;
         activeGain = null;
+        activePreset = null;
         _dacProductName = null;
       }
     } finally {
@@ -136,6 +143,7 @@ class DeviceController extends ChangeNotifier {
     if (changed) {
       activeFilter = null;
       activeGain = null;
+      activePreset = null;
       _dacProductName = d.product;
     }
     notifyListeners();
@@ -147,11 +155,19 @@ class DeviceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setEqBusy(bool busy) {
+    if (eqBusy == busy) return;
+    eqBusy = busy;
+    notifyListeners();
+  }
+
   void updateDacState({
     DacFilter? filter,
     bool clearFilter = false,
     DacGain? gain,
     bool clearGain = false,
+    EqPreset? preset,
+    bool clearPreset = false,
     String? productName,
   }) {
     if (clearFilter) {
@@ -164,6 +180,11 @@ class DeviceController extends ChangeNotifier {
     } else if (gain != null) {
       activeGain = gain;
     }
+    if (clearPreset) {
+      activePreset = null;
+    } else if (preset != null) {
+      activePreset = preset;
+    }
     if (productName != null && productName.isNotEmpty) {
       _dacProductName = productName;
     }
@@ -171,8 +192,23 @@ class DeviceController extends ChangeNotifier {
   }
 
   /// Open the selected device (else by VID/PID, else the first with the
-  /// VID), run [action] on it and close it again.
+  /// VID), run [action] on it, and close it again. Calls are serialized to
+  /// avoid overlapping HID access on startup and tab switches.
   Future<T> withDevice<T>(
+    Future<T> Function(WalkplayDevice dev, HidDeviceInfo info) action,
+  ) {
+    final completer = Completer<T>();
+    _pendingOp = _pendingOp.then((_) async {
+      try {
+        completer.complete(await _runWithDevice(action));
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+
+  Future<T> _runWithDevice<T>(
     Future<T> Function(WalkplayDevice dev, HidDeviceInfo info) action,
   ) async {
     final reason = unavailableReason;

@@ -104,7 +104,7 @@ void main() {
     Settings(store).update(
       showFlatReference: false,
       qAsBandwidth: true,
-      maxFilters: 10,
+      maxFilters: 6,
       bufferDb: -3,
       volume: 89,
       openOnDevicePlug: true,
@@ -112,20 +112,30 @@ void main() {
     final s = Settings(store);
     expect(s.showFlatReference, isFalse);
     expect(s.qAsBandwidth, isTrue);
-    expect(s.maxFilters, 10);
+    expect(s.maxFilters, 6);
     expect(s.bufferDb, -3);
     expect(s.volume, 89);
     expect(s.openOnDevicePlug, isTrue);
     expect(Settings(MemoryStore()).maxFilters, defaultMaxFilters);
 
+    s.update(maxFilters: 9);
+    expect(s.maxFilters, defaultMaxFilters);
+    s.update(maxFilters: 0);
+    expect(s.maxFilters, defaultMaxFilters);
+
     final badStore = MemoryStore()
-      ..setString('settings', '{"volume": 150, "openOnDevicePlug": "yes"}');
+      ..setString(
+        'settings',
+        '{"volume": 150, "maxFilters": 10, "openOnDevicePlug": "yes"}',
+      );
     expect(Settings(badStore).volume, 50);
+    expect(Settings(badStore).maxFilters, defaultMaxFilters);
     expect(Settings(badStore).openOnDevicePlug, isFalse);
 
     final negStore = MemoryStore()
-      ..setString('settings', '{"volume": -5}');
+      ..setString('settings', '{"volume": -5, "maxFilters": 0}');
     expect(Settings(negStore).volume, 50);
+    expect(Settings(negStore).maxFilters, defaultMaxFilters);
   });
 
   test('DeviceController validates volume and falls back to 50', () {
@@ -394,11 +404,63 @@ void main() {
       final stdGainPkt = stdConn.written.lastWhere(
         (p) => p[1] == 0x01 && p[2] == cmdGainMode,
       );
-      expect(stdGainPkt.sublist(0, 5), [reportId, 0x01, cmdGainMode, 0x01, 1]);
+      expect(
+        stdGainPkt.sublist(0, 5),
+        [reportId, 0x01, cmdGainMode, 0x01, 1],
+      );
       expect(
         await stdDev.readGainMode(productName: 'lifeme HS1'),
         DacGain.high,
       );
+    });
+
+    test('EqPreset tags, detection, and isolated preset switching', () async {
+      expect(
+        EqPreset.values.map((p) => (p.label, p.tag)).toList(),
+        [
+          ('FLAT', 0x00),
+          ('POP', 0x01),
+          ('ROCK', 0x02),
+          ('VOICE', 0x03),
+          ('BASS', 0x04),
+          ('MOVIE', 0x06),
+          ('GAME', 0x07),
+          ('USER', 0x08),
+        ],
+      );
+      expect(EqPreset.fromTag(0x05), isNull);
+      expect(EqPreset.detect(0x00, EqPreset.flat.bands), EqPreset.flat);
+      expect(
+        EqPreset.detect(0x00, [Band(type: 'PK', freq: 50, gain: 4, q: 0.75)]),
+        isNull,
+      );
+      expect(EqPreset.detect(0x08, []), EqPreset.user);
+
+      final conn = _RecordingConnection(volumeByte: 75, filterCode: 2, gainCode: 2, presetTag: 1);
+      final dev = WalkplayDevice(
+        conn,
+        (_) {},
+        productId: meizuHs1ProProductId,
+        dacReconfigSettle: Duration.zero,
+      );
+
+      expect(await dev.readEqPreset(), EqPreset.pop);
+
+      await dev.writeEqPreset(EqPreset.movie);
+      expect(conn.presetTag, 0x06);
+      expect(await dev.readEqPreset(), EqPreset.movie);
+      final writeCmds = [for (final p in conn.written) if (p[1] == 0x01) p[2]];
+      expect(writeCmds, isNot(contains(cmdGlobalGain)));
+      expect(writeCmds, isNot(contains(cmdDacFilter)));
+      expect(writeCmds, isNot(contains(cmdGainMode)));
+      expect(writeCmds, isNot(contains(0x05)));
+      expect(writeCmds, isNot(contains(0x17)));
+      // Preset switch uses zeroed Q30 bytes and writes band 6 at 6000 Hz Q=0.12.
+      final movieBand6 = conn.written.lastWhere(
+        (p) => p[1] == 0x01 && p[2] == cmdPeqValues && p[5] == 6,
+      );
+      expect(movieBand6.sublist(8, 28), List.filled(20, 0));
+      expect(movieBand6[36], 0x06);
     });
   });
 }
@@ -441,6 +503,7 @@ class _RecordingConnection extends HidConnection {
   int volumeByte;
   int filterCode;
   int gainCode;
+  int presetTag;
   bool failFilterWrite = false;
   bool failGainWrite = false;
   final int globalGainByte;
@@ -451,6 +514,7 @@ class _RecordingConnection extends HidConnection {
     this.volumeByte = 0,
     this.filterCode = 3,
     this.gainCode = 1,
+    this.presetTag = 0,
     this.globalGainByte = 0,
   });
 
@@ -458,6 +522,7 @@ class _RecordingConnection extends HidConnection {
   Future<void> write(Uint8List data) async {
     written.add(Uint8List.fromList(data));
     if (data[1] == 0x01) {
+      if (data[2] == cmdPeqValues && data.length > 36) presetTag = data[36];
       if (data[2] == cmdGlobalGain) volumeByte = data[4];
       if (data[2] == cmdDacFilter && !failFilterWrite) filterCode = data[4];
       if (data[2] == cmdGainMode && !failGainWrite) gainCode = data[4];
@@ -477,6 +542,7 @@ class _RecordingConnection extends HidConnection {
         reply[28] = 100;
         reply[31] = 1;
         reply[34] = 2;
+        reply[36] = presetTag;
       case cmdGlobalGain:
         reply[3] = 0x02;
         reply[4] = volumeByte;

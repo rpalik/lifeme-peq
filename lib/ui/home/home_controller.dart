@@ -225,10 +225,6 @@ class HomeController {
     const SingleActivator(LogicalKeyboardKey.f5): deviceCommands.refresh,
     const SingleActivator(LogicalKeyboardKey.keyG, control: true):
         deviceCommands.getSlot,
-    const SingleActivator(LogicalKeyboardKey.keyE, control: true, shift: true):
-        deviceCommands.enable,
-    const SingleActivator(LogicalKeyboardKey.keyX, control: true, shift: true):
-        deviceCommands.disable,
   };
 }
 

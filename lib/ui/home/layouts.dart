@@ -82,6 +82,7 @@ class _PhoneLayoutState extends State<PhoneLayout> {
     (Icons.settings_outlined, 'Settings'),
   ];
 
+  static const _eqTab = 0;
   static const _deviceTab = 1;
   static const _settingsTab = 3;
 
@@ -91,8 +92,12 @@ class _PhoneLayoutState extends State<PhoneLayout> {
   void _select(int i) {
     if (_tab == i) return;
     setState(() => _tab = i);
-    if (i == _deviceTab) {
-      HomeScope.of(context).deviceCommands.loadFilterAndGain();
+    final commands = HomeScope.of(context).deviceCommands;
+    if (i == _eqTab) {
+      commands.loadActivePreset();
+    } else if (i == _deviceTab) {
+      commands.loadFilterAndGain();
+      commands.loadActivePreset();
     }
   }
 
@@ -115,13 +120,14 @@ class _PhoneLayoutState extends State<PhoneLayout> {
           BandEditorPanel(),
           _gap,
           Section(
-            title: 'Preamp & Volume',
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [PreampField(), VolumeField()],
+            title: 'Volume',
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: VolumeField(),
             ),
           ),
+          _gap,
+          EqPresetsPanel(),
         ],
         1 => [
           ButtonGrid(
@@ -132,16 +138,6 @@ class _PhoneLayoutState extends State<PhoneLayout> {
           const FiltersSection(),
           _gap,
           const GainSection(),
-          _gap,
-          const Section(
-            title: 'Push Settings',
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: PushSlotField(),
-            ),
-          ),
-          _gap,
-          const PeqEnablePanel(),
           _gap,
           const DevicePanel(),
         ],
@@ -259,9 +255,7 @@ class _MediumLayout extends StatelessWidget {
                       _gap,
                       BandEditorPanel(),
                       _gap,
-                      PushSettingsPanel(),
-                      _gap,
-                      PeqEnablePanel(),
+                      EqVolumePanel(),
                       _gap,
                       LibraryPanel(rows: 4),
                     ],
@@ -330,14 +324,7 @@ class _ExpandedLayout extends StatelessWidget {
                           ],
                         ),
                         _gap,
-                        const Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: PushSettingsPanel()),
-                            _gap,
-                            Expanded(child: PeqEnablePanel()),
-                          ],
-                        ),
+                        const EqVolumePanel(),
                         _gap,
                         const DevicePanel(),
                       ],

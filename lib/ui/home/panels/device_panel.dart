@@ -4,6 +4,7 @@ import '../../../core/walkplay.dart';
 import '../../../hid/hid.dart';
 import '../../../state/device_controller.dart';
 import '../../../state/profile_library.dart';
+import '../../commands/device_commands.dart';
 import '../../format.dart';
 import '../../theme.dart';
 import '../../widgets/fields.dart';
@@ -36,7 +37,7 @@ class DevicePanel extends StatelessWidget {
                       color: Palette.panel,
                       border: Border.all(color: Palette.line),
                     ),
-                    child: _DeviceList(device),
+                    child: _DeviceList(device, commands),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -101,7 +102,8 @@ class DevicePanel extends StatelessWidget {
 
 class _DeviceList extends StatelessWidget {
   final DeviceController device;
-  const _DeviceList(this.device);
+  final DeviceCommands commands;
+  const _DeviceList(this.device, this.commands);
 
   @override
   Widget build(BuildContext context) {
@@ -126,13 +128,15 @@ class _DeviceList extends StatelessWidget {
   Widget _deviceRow(HidDeviceInfo d) {
     final sel = identical(d, device.selected);
     return InkWell(
-      onTap: () => device.select(d),
+      onTap: () => commands.selectDevice(d),
       child: Container(
         color: sel ? Palette.accent : null,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Text(
-          'pid=0x${hex4(d.productId)} iface=${d.interfaceNumber}  '
-          '${d.product}',
+          d.interfaceNumber == null
+              ? 'pid=0x${hex4(d.productId)}  ${d.product}'
+              : 'pid=0x${hex4(d.productId)} iface=${d.interfaceNumber}  '
+                    '${d.product}',
           style: TextStyle(color: sel ? Palette.chassis : Palette.ink),
         ),
       ),

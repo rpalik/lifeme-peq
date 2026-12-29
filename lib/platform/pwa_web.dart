@@ -6,10 +6,10 @@ import 'package:web/web.dart' as web;
 import 'pwa.dart';
 
 /// The deferred `beforeinstallprompt` event; web/index.html stores it.
-@JS('eqloaderInstallPrompt')
+@JS('meizupeqInstallPrompt')
 external JSObject? get _installPrompt;
 
-@JS('eqloaderInstallPrompt')
+@JS('meizupeqInstallPrompt')
 external set _installPrompt(JSObject? event);
 
 PwaState pwaState() {

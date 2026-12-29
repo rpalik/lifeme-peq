@@ -77,22 +77,28 @@ class _HomePageState extends State<HomePage> with TaskRunner<HomePage> {
   Future<AppExitResponse> _onExitRequested() async =>
       await _home.confirmQuit() ? AppExitResponse.exit : AppExitResponse.cancel;
 
-  void _openFiltersAndGain() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) =>
-          FiltersGainPage(device: _device, commands: _home.deviceCommands),
-    ),
-  );
-
-  void _openSettings() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => SettingsPage(
-        settings: settings,
-        model: model,
-        hidUnavailableReason: _device.unavailableReason,
+  Future<void> _openFiltersAndGain() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            FiltersGainPage(device: _device, commands: _home.deviceCommands),
       ),
-    ),
-  );
+    );
+    if (mounted) await _home.deviceCommands.loadActivePreset();
+  }
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(
+          settings: settings,
+          model: model,
+          hidUnavailableReason: _device.unavailableReason,
+        ),
+      ),
+    );
+    if (mounted) await _home.deviceCommands.loadActivePreset();
+  }
 
   // The graph stays a stable, separately repainted subtree: it listens to
   // the model itself, so no layout below rebuilds while a band is dragged.

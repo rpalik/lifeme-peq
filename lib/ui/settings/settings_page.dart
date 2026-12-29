@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_info.dart';
+import '../../core/walkplay.dart';
 import '../../platform/pwa.dart';
 import '../../state/eq_model.dart';
 import '../../state/settings.dart';
@@ -61,7 +63,6 @@ class _SettingsViewState extends State<SettingsView> {
 
   // Kept as typed; only valid values reach the settings.
   late String _maxFilters = '${_settings.maxFilters}';
-  late String _buffer = fmtG(_settings.bufferDb);
 
   PwaState _pwa = pwaState;
 
@@ -173,39 +174,22 @@ class _SettingsViewState extends State<SettingsView> {
             ),
           Padding(
             padding: EdgeInsets.fromLTRB(16, isAndroid ? 4 : 12, 16, 16),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 16,
-              children: [
-                SmallField(
-                  label: 'Max filters',
-                  text: _maxFilters,
-                  width: 260,
-                  intOnly: true,
-                  helperText:
-                      'Filter slots your dongle has (8 on the Protocol Micro). '
-                      'Pushes are padded to this many.',
-                  onChanged: (t) {
-                    setState(() => _maxFilters = t);
-                    final v = parseIntText(t);
-                    if (v != null && v > 0) _settings.update(maxFilters: v);
-                  },
-                ),
-                SmallField(
-                  label: 'Hardware buffer (dB)',
-                  text: _buffer,
-                  width: 260,
-                  helperText:
-                      'Attenuation the dongle always applies (−5 dB on the '
-                      'Protocol Micro). The gain register only holds what the '
-                      'preamp needs beyond it.',
-                  onChanged: (t) {
-                    setState(() => _buffer = t);
-                    final v = parseDoubleText(t);
-                    if (v != null) _settings.update(bufferDb: v);
-                  },
-                ),
+            child: SmallField(
+              label: 'Max filters',
+              text: _maxFilters,
+              width: 260,
+              intOnly: true,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                const IntRangeFormatter(1, defaultMaxFilters),
               ],
+              onChanged: (t) {
+                setState(() => _maxFilters = t);
+                final v = parseIntText(t);
+                if (v != null && v >= 1 && v <= defaultMaxFilters) {
+                  _settings.update(maxFilters: v);
+                }
+              },
             ),
           ),
         ],

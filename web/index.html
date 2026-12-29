@@ -162,7 +162,7 @@
 
   <script>
     (function () {
-      var REPO = 'devilAPI/walkplay-eqloader';
+      var REPO = 'rpalik/lifeme-peq';
       var RELEASES = 'https://github.com/' + REPO + '/releases';
 
       var ua = navigator.userAgent;
@@ -181,13 +181,13 @@
       // Keep the browser's install prompt for Settings → Install as an app
       // (lib/platform/pwa_web.dart). Without preventDefault, some browsers
       // show their own install banner right away.
-      window.eqloaderInstallPrompt = null;
+      window.meizupeqInstallPrompt = null;
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
-        window.eqloaderInstallPrompt = e;
+        window.meizupeqInstallPrompt = e;
       });
       window.addEventListener('appinstalled', function () {
-        window.eqloaderInstallPrompt = null;
+        window.meizupeqInstallPrompt = null;
       });
 
       var splash = document.getElementById('splash');
@@ -266,7 +266,7 @@
           'Talking to the dongle needs WebHID, which only Chromium-based ' +
           'browsers support: Chrome, Edge, Opera or Chromium. Open ' +
           'this page in one of them, or download the desktop app for ' +
-          'Linux, Windows or macOS.');
+          'Windows, Linux or macOS.');
       } else {
         startApp();
       }

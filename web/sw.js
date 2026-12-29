@@ -10,7 +10,7 @@
 // doesn't load it.
 'use strict';
 
-const CACHE = 'eqloader-v1';
+const CACHE = 'meizupeq-v0.2';
 
 self.addEventListener('install', () => self.skipWaiting());
 

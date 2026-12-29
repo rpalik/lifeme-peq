@@ -10,6 +10,7 @@ import 'package:meizupeq/state/settings.dart';
 import 'package:meizupeq/state/store.dart';
 import 'package:meizupeq/ui/eq_graph.dart';
 import 'package:meizupeq/ui/settings/settings_page.dart';
+import 'package:meizupeq/ui/theme.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -78,7 +79,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(const EqLoaderApp());
+      await tester.pumpWidget(EqLoaderApp(backend: FakeNoDevice()));
       await tester.pumpAndSettle();
       expect(find.text('MeizuPEQ'), findsOneWidget);
       expect(find.textContaining('1: 1000.0 Hz'), findsOneWidget);
@@ -111,7 +112,7 @@ void main() {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const EqLoaderApp());
+    await tester.pumpWidget(EqLoaderApp(backend: FakeNoDevice()));
     await tester.pumpAndSettle();
 
     // Band 1 (1000 Hz, 0 dB) sits at this point of the plot area; see _Axes.
@@ -147,7 +148,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final store = MemoryStore();
-    await tester.pumpWidget(EqLoaderApp(store: store));
+    await tester.pumpWidget(
+      EqLoaderApp(store: store, backend: FakeNoDevice()),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('No saved profiles'), findsOneWidget);
 
@@ -171,7 +174,9 @@ void main() {
 
     // Stored: a fresh app on the same store lists it.
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(EqLoaderApp(store: store));
+    await tester.pumpWidget(
+      EqLoaderApp(store: store, backend: FakeNoDevice()),
+    );
     await tester.pumpAndSettle();
     expect(find.text('My EQ'), findsOneWidget);
   });
@@ -182,13 +187,14 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const EqLoaderApp());
+    await tester.pumpWidget(EqLoaderApp(backend: FakeNoDevice()));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.check_box_outlined), findsOneWidget); // on
 
     await tester.tap(find.text('Settings')); // phone tab
     await tester.pumpAndSettle();
     expect(find.byType(EqGraph), findsNothing);
+    expect(find.text('Hardware buffer (dB)'), findsNothing);
     await tester.tap(find.text('Flat reference line'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -208,7 +214,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Source code on GitHub'), findsOneWidget);
     expect(find.text('Web app'), findsNothing);
-    expect(find.text('0.1'), findsOneWidget); // default APP_VERSION in tests
+    expect(find.text('0.2'), findsOneWidget); // default APP_VERSION in tests
     expect(tester.takeException(), isNull);
 
     await tester.pageBack();
@@ -236,6 +242,8 @@ void main() {
     await tester.pumpWidget(EqLoaderApp(backend: FakeDongle()));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Get Slot / Version'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Get Slot / Version'));
     await tester.pumpAndSettle();
     expect(find.text('Device Info'), findsOneWidget);
@@ -318,7 +326,9 @@ void main() {
     addTearDown(tester.view.reset);
 
     final store = MemoryStore();
-    await tester.pumpWidget(EqLoaderApp(store: store));
+    await tester.pumpWidget(
+      EqLoaderApp(store: store, backend: FakeNoDevice()),
+    );
     await tester.pumpAndSettle();
 
     await revealText(tester, 'Volume');
@@ -338,7 +348,9 @@ void main() {
     addTearDown(tester.view.reset);
 
     final store = MemoryStore();
-    await tester.pumpWidget(EqLoaderApp(store: store));
+    await tester.pumpWidget(
+      EqLoaderApp(store: store, backend: FakeNoDevice()),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Settings'));
@@ -359,7 +371,9 @@ void main() {
 
     // Persists across app restarts.
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(EqLoaderApp(store: store));
+    await tester.pumpWidget(
+      EqLoaderApp(store: store, backend: FakeNoDevice()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
@@ -383,13 +397,70 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(const EqLoaderApp());
+    await tester.pumpWidget(EqLoaderApp(backend: FakeNoDevice()));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
 
     expect(find.text('Open when device is plugged in'), findsNothing);
   }, variant: TargetPlatformVariant({TargetPlatform.windows}));
+
+  testWidgets('Max filters accepts only integers 1-8 and hides Protocol Micro text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final store = MemoryStore();
+    await tester.pumpWidget(
+      EqLoaderApp(store: store, backend: FakeNoDevice()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Protocol Micro'), findsNothing);
+
+    final field = find.widgetWithText(TextField, 'Max filters');
+    expect(field, findsOneWidget);
+    expect(tester.widget<TextField>(field).controller?.text, '8');
+
+    for (final invalid in ['0', '9', '12', '5.5']) {
+      await tester.enterText(field, invalid);
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller?.text, '8', reason: invalid);
+      expect(Settings(store).maxFilters, 8);
+    }
+
+    // Whole-field replacement with non-digits strips them to '', leaving
+    // persisted maxFilters untouched at 8.
+    await tester.enterText(field, 'abc');
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller?.text, '');
+    expect(Settings(store).maxFilters, 8);
+
+    await tester.enterText(field, '6');
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller?.text, '6');
+    expect(Settings(store).maxFilters, 6);
+
+    // Trying to turn '6' into '62' (or '6.' / '6a') keeps '6'.
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '62',
+        selection: TextSelection.collapsed(offset: 2),
+      ),
+    );
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller?.text, '6');
+    expect(Settings(store).maxFilters, 6);
+
+    await tester.enterText(field, '8');
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller?.text, '8');
+    expect(Settings(store).maxFilters, 8);
+  });
 
   testWidgets('Desktop Filters & Gain shows options, Pro 3 gain levels, moves and clears markers', (
     tester,
@@ -512,7 +583,7 @@ void main() {
     );
   });
 
-  testWidgets('Phone Device tab shows Filters & Gain above Push Settings and reads on tab select', (
+  testWidgets('Phone Device tab shows Filters & Gain without Push Settings or PEQ Enable', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -532,6 +603,8 @@ void main() {
 
     expect(find.text('FILTERS'), findsOneWidget);
     expect(find.text('GAIN'), findsOneWidget);
+    expect(find.text('PUSH SETTINGS'), findsNothing);
+    expect(find.textContaining('PEQ ENABLE'), findsNothing);
     expect(
       tester.getTopLeft(find.text('FILTERS')).dy,
       lessThan(tester.getTopLeft(find.text('GAIN')).dy),
@@ -570,7 +643,16 @@ void main() {
     await tester.tap(find.text('Low'));
     await tester.pump(const Duration(milliseconds: 750));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.check), findsNothing); // visible GAIN items cleared
+    for (final label in ['Low', 'Medium', 'High']) {
+      expect(
+        find.descendant(
+          of: find.widgetWithText(InkWell, label),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsNothing,
+      );
+    }
+    expect(find.byIcon(Icons.check), findsOneWidget); // FAST-PC stays checked
     await tester.scrollUntilVisible(
       find.text('FAST-PC'),
       -100,
@@ -584,17 +666,169 @@ void main() {
       ),
       findsOneWidget,
     );
+  }, variant: TargetPlatformVariant({TargetPlatform.android}));
 
-    // Push Settings appears below Filters & Gain in the Device tab.
-    await tester.scrollUntilVisible(
-      find.text('PUSH SETTINGS'),
-      60,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('PUSH SETTINGS'), findsOneWidget);
+  testWidgets('Desktop EQ & Volume highlights active preset, switches cleanly, and pushes to USER', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final dongle = FakeHs1Pro(volume: 72, preset: EqPreset.pop);
+    await tester.pumpWidget(EqLoaderApp(backend: dongle));
+    await tester.pumpAndSettle();
+
+    expect(find.text('VOLUME'), findsOneWidget);
+    expect(find.text('EQ'), findsOneWidget);
+    expect(find.text('EQ & VOLUME'), findsNothing);
     expect(
-      tester.getTopLeft(find.text('GAIN')).dy,
-      lessThan(tester.getTopLeft(find.text('PUSH SETTINGS')).dy),
+      tester.getTopLeft(find.text('VOLUME')).dx,
+      lessThan(tester.getTopLeft(find.text('EQ')).dx),
+    );
+    expect(
+      (tester.getTopLeft(find.text('VOLUME')).dy -
+              tester.getTopLeft(find.text('EQ')).dy)
+          .abs(),
+      lessThan(4.0),
+    );
+    expect(
+      tester.getCenter(find.widgetWithText(TextField, 'Volume')).dx,
+      lessThan(tester.getTopLeft(find.text('EQ')).dx),
+    );
+    expect(find.widgetWithText(TextField, 'Slot'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Preamp (dB)'), findsNothing);
+    expect(find.textContaining('PEQ ENABLE'), findsNothing);
+
+    // All 8 EQ preset buttons sit on a single horizontal row.
+    final rowY = tester.getCenter(find.widgetWithText(FilledButton, 'FLAT')).dy;
+    for (final p in EqPreset.values) {
+      final btn = find.widgetWithText(FilledButton, p.label);
+      expect(btn, findsOneWidget);
+      expect((tester.getCenter(btn).dy - rowY).abs(), lessThan(2.0));
+      final bg = tester
+          .widget<FilledButton>(btn)
+          .style
+          ?.backgroundColor
+          ?.resolve({});
+      expect(bg, p == EqPreset.pop ? Palette.accent : isNull);
+    }
+
+    // Pressing ROCK switches only the DAC EQ preset without touching volume/filter/gain.
+    dongle.writeCommands.clear();
+    await tester.tap(find.widgetWithText(FilledButton, 'ROCK'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(dongle.presetTag, EqPreset.rock.tag);
+    expect(dongle.volume, 72);
+    expect(dongle.writeCommands, isNot(contains(cmdGlobalGain)));
+    expect(dongle.writeCommands, isNot(contains(cmdDacFilter)));
+    expect(dongle.writeCommands, isNot(contains(cmdGainMode)));
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'ROCK'))
+          .style
+          ?.backgroundColor
+          ?.resolve({}),
+      Palette.accent,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'POP'))
+          .style
+          ?.backgroundColor
+          ?.resolve({}),
+      isNull,
+    );
+
+    // Load EQ from Device pulls whichever preset is active (ROCK -> 6.0 dB @ 50 Hz).
+    await tester.tap(find.text('Load EQ from Device'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Yes'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('50.0 Hz  6.0 dB'), findsOneWidget);
+
+    // Push EQ to Device switches DAC to USER (tag 8) first before writing PEQ.
+    await tester.tap(find.text('Push EQ to Device'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Yes'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(dongle.presetTag, EqPreset.user.tag);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'USER'))
+          .style
+          ?.backgroundColor
+          ?.resolve({}),
+      Palette.accent,
+    );
+  });
+
+  testWidgets('Phone EQ tab renders Volume + 2x4 EQ grid and refreshes active preset on tab switch', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    // Unknown tag on startup -> no EQ button is highlighted blue.
+    final dongle = FakeHs1Pro(presetTag: 20);
+    await tester.pumpWidget(EqLoaderApp(backend: dongle));
+    await tester.pumpAndSettle();
+
+    await revealText(tester, 'VOLUME');
+    expect(find.text('VOLUME'), findsOneWidget);
+    expect(find.text('PREAMP & VOLUME'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Preamp (dB)'), findsNothing);
+    expect(find.text('EQ'), findsAtLeastNWidgets(1));
+
+    await revealText(tester, 'USER');
+    for (final p in EqPreset.values) {
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, p.label))
+            .style
+            ?.backgroundColor
+            ?.resolve({}),
+        isNull,
+      );
+    }
+
+    // Two rows of 4 buttons: row 1 (FLAT..VOICE) above row 2 (BASS..USER).
+    final row1Y = tester.getCenter(find.widgetWithText(FilledButton, 'FLAT')).dy;
+    final row2Y = tester.getCenter(find.widgetWithText(FilledButton, 'BASS')).dy;
+    expect(row1Y, lessThan(row2Y));
+    for (final p in EqPreset.values.take(4)) {
+      expect(
+        (tester.getCenter(find.widgetWithText(FilledButton, p.label)).dy - row1Y)
+            .abs(),
+        lessThan(2.0),
+      );
+    }
+    for (final p in EqPreset.values.skip(4)) {
+      expect(
+        (tester.getCenter(find.widgetWithText(FilledButton, p.label)).dy - row2Y)
+            .abs(),
+        lessThan(2.0),
+      );
+    }
+
+    // Switch external DAC state to GAME, switch tab Device -> EQ, verify GAME turns blue.
+    await tester.tap(find.text('Device'));
+    await tester.pumpAndSettle();
+    dongle.setPreset(EqPreset.game);
+    await tester.tap(find.text('EQ').last);
+    await tester.pumpAndSettle();
+    await revealText(tester, 'GAME');
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'GAME'))
+          .style
+          ?.backgroundColor
+          ?.resolve({}),
+      Palette.accent,
     );
   }, variant: TargetPlatformVariant({TargetPlatform.android}));
 }
@@ -610,6 +844,17 @@ Future<void> revealText(WidgetTester tester, String text) async {
     page.jumpTo(math.min(page.pixels + 150, page.maxScrollExtent));
     await tester.pump();
   }
+}
+
+class FakeNoDevice extends HidBackend {
+  FakeNoDevice();
+
+  @override
+  Future<List<HidDeviceInfo>> enumerate() async => const [];
+
+  @override
+  Future<HidConnection> open(HidDeviceInfo device) =>
+      throw UnimplementedError();
 }
 
 /// A dongle that answers the version and slot queries.
@@ -673,21 +918,50 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
   int volume;
   int filterCode;
   int gainCode;
+  int presetTag;
+  late List<List<int>> bandPackets;
   bool failFilterWrite = false;
   bool failGainWrite = false;
   int? lastWrittenVolume;
   final List<int> readCommands = [];
+  final List<int> writeCommands = [];
   final _replies = Queue<Uint8List>();
 
   FakeHs1Pro({
     this.volume = 50,
     this.filterCode = 3,
     this.gainCode = 1,
+    EqPreset? preset,
+    int? presetTag,
     this.deviceInfo = info,
-  });
+  }) : presetTag = preset?.tag ?? presetTag ?? 20 {
+    setPreset(preset);
+  }
 
-  FakeHs1Pro.nonPro({this.volume = 50, this.filterCode = 3, this.gainCode = 0})
-    : deviceInfo = nonProInfo;
+  FakeHs1Pro.nonPro({
+    this.volume = 50,
+    this.filterCode = 3,
+    this.gainCode = 0,
+    EqPreset? preset,
+  }) : deviceInfo = nonProInfo,
+       presetTag = preset?.tag ?? 20 {
+    setPreset(preset);
+  }
+
+  void setPreset(EqPreset? preset) {
+    if (preset != null) {
+      presetTag = preset.tag;
+      bandPackets = [
+        for (var i = 0; i < preset.bands.length; i++)
+          buildFilterPacket(i, preset.bands[i], presetTag, zeroCoefficients: true),
+      ];
+    } else {
+      bandPackets = List.generate(
+        8,
+        (i) => buildFilterPacket(i, EqPreset.flat.bands[i], presetTag, zeroCoefficients: true),
+      );
+    }
+  }
 
   @override
   Future<List<HidDeviceInfo>> enumerate() async => [deviceInfo];
@@ -700,7 +974,14 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
     final rw = data[1];
     final cmd = data[2];
     if (rw == 0x01) {
-      if (cmd == cmdGlobalGain) {
+      writeCommands.add(cmd);
+      if (cmd == cmdPeqValues && data.length > 36) {
+        final idx = data[5];
+        presetTag = data[36];
+        if (idx < bandPackets.length) {
+          bandPackets[idx] = List<int>.from(data.sublist(1));
+        }
+      } else if (cmd == cmdGlobalGain) {
         volume = data[4];
         lastWrittenVolume = volume;
       } else if (cmd == cmdDacFilter && !failFilterWrite) {
@@ -719,12 +1000,20 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
       case cmdVersion:
         reply.setAll(4, '1.0.0'.codeUnits);
       case cmdPeqValues:
-        reply[4] = 0x00;
-        reply[5] = data.length > 5 ? data[5] : 0;
-        reply[28] = 100;
-        reply[31] = 1;
-        reply[34] = 2;
-        reply[36] = 20;
+        final idx = data.length > 5 ? data[5] : 0;
+        if (idx < bandPackets.length) {
+          final pkt = bandPackets[idx];
+          reply.setAll(1, pkt);
+          reply[1] = 0x80;
+          reply[36] = presetTag;
+        } else {
+          reply[4] = 0x00;
+          reply[5] = idx;
+          reply[28] = 100;
+          reply[31] = 1;
+          reply[34] = 2;
+          reply[36] = presetTag;
+        }
       case cmdGlobalGain:
         reply[3] = 0x02;
         reply[4] = volume & 0xFF;

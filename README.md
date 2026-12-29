@@ -1,147 +1,155 @@
-# walkplay-eqloader / Meizu Lifeme PEQ
+# MeizuPEQ — Meizu Lifeme Mblu PEQ Controller
 
-Version modified for the latest Meizu Lifeme DAC converters. Pre-alpha version.
-Based on https://github.com/devilAPI/walkplay-eqloader (https://github.com/devilAPI/walkplay-eqloader/tree/flutter-rewrite)
+A dedicated cross-platform application for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software. Currently in pre-alpha (`v0.2`).
 
 ## Known Devices
 
-| PID | Device Name | Tested |
-|-----|-------------|-----|
-| 0x43D7 | Meizu Lifeme Mblu HS1 Pro | tested |
-| 0x43D8 | Meizu Lifeme Mblu HS1 | tested |
-| 0x | Meizu Lifeme Mblu HD2 Pro | not tested |
-| 0x | Meizu Lifeme Mblu HD2 | not tested |
+| VID | PID | Device Name | Status |
+|---|---|---|---|
+| `0x3302` | `0x43D7` | Meizu Lifeme Mblu HS1 Pro | Tested |
+| `0x3302` | `0x43D8` | Meizu Lifeme Mblu HS1 | Tested |
+| `0x3302` | TBD | Meizu Lifeme Mblu HD2 Pro | Untested (auto-detected by `lifeme` name) |
+| `0x3302` | TBD | Meizu Lifeme Mblu HD2 | Untested (auto-detected by `lifeme` name) |
 
--------------------------
+> Any USB HID device containing `lifeme` in its product name is automatically recognized in addition to the explicit product IDs above.
 
+## Original Project
 
-An app for editing parametric EQ and pushing it to Walkplay-based USB DAC dongles Meizu Lifeme Mblu without the vendor's app. It also generates EQ from headphone measurements with AutoEQ.
+Forked from and built upon [devilAPI/walkplay-eqloader](https://github.com/devilAPI/walkplay-eqloader), adapted and extended specifically for the Meizu Lifeme Mblu HID protocol.
+
+## About
+
+**MeizuPEQ** lets you craft, visualize, and flash parametric EQ curves directly to supported Meizu Lifeme Mblu USB-C DAC dongles from Windows, Android, or Chromium-based browsers (via WebHID). Alongside full PEQ editing and [AutoEq](https://github.com/jaakkopasanen/AutoEq) headphone compensation, it provides isolated switching of hardware EQ presets, DAC reconstruction filters, output gain levels, and synchronized hardware volume control.
 
 ## Features
 
-- **Visual EQ editor**: tap/click the graph to add a band, drag a handle to move it. Right-click (mouse) or long-press (touch) a handle to delete it. Values can also be typed in, and several selected bands can be edited at once.
-- **Filter types**: Peaking (PK), Low Shelf (LSQ), High Shelf (HSQ), Low Pass (LP), High Pass (HP). Q can be shown as bandwidth in octaves (Settings).
-- **Device**: push the EQ to any PEQ slot, load the current EQ back from the device, and enable/disable PEQ per slot.
-- **Profile library**: keep named profiles in the app, load one with a tap, and see which profile is on which device slot.
-- **Profile files**: save and load the `.txt` format used by EqualizerAPO and eq.hangout.audio.
-- **AutoEQ**: pick a headphone/IEM model from the [AutoEq](https://github.com/jaakkopasanen/AutoEq) database and generate EQ bands plus a clip-safe preamp, or load the profile the AutoEq project already computed for it.
-- **Flat reference line** on the graph: the level you hear with the EQ off, shifted by the preamp.
-- **Undo/redo** for all editor changes.
-- **Installable web app** that keeps working offline.
-- **Phone layout**: the graph stays on top and the controls are split into EQ, Device, Profiles and Settings tabs.
+- **Interactive Visual Parametric EQ Editor**: Click or tap directly on the frequency-response graph to add bands, drag handles to tune frequency and gain in real time, and right-click (mouse) or long-press (touch) a handle to remove it. Fine-tune exact numeric values in the **Selected Filter** panel, or select multiple bands (`Ctrl`/`Shift`-click on desktop, long-press on touch) to edit several filters at once.
+- **Standard Parametric Filter Types**: Supports Peaking (`PK`), Low Shelf (`LSQ`), High Shelf (`HSQ`), Low Pass (`LP`), and High Pass (`HP`), with optional octave bandwidth display instead of `Q` (**Settings → Show Q as bandwidth**).
+- **8 Hardware EQ Presets & Writable `USER` Slot**: Switch seamlessly between all 8 built-in EQ modes (`FLAT`, `POP`, `ROCK`, `VOICE`, `BASS`, `MOVIE`, `GAME`, and `USER`) with one-click preset buttons. Changing presets modifies only the active EQ mode in isolation; **Load EQ from Device** reads from whichever preset is currently active, and **Push EQ to Device** automatically activates the writable `USER` slot before flashing your custom bands while leaving DAC filter and gain intact. Active presets are detected automatically at startup, on device selection, and on tab switches.
+- **Synchronized Hardware Volume (`0–100`)**: Dedicated **Volume** input (`0–100`, whole integers, safely defaulting to `50`) reads the current DAC volume on EQ pull, persists across sessions in settings, and writes the specified volume cleanly when pushing PEQ without zeroing device output.
+- **Hardware DAC Digital Interpolation Filters**: Switch between `FAST-LL`, `FAST-PC`, `SLOW-LL`, `SLOW-PC`, and `NON OS` on the **Filters & Gain** screen (desktop/web) or the **Device** tab (phone). Active device state is queried on demand and indicated with a checkmark; switching filters never overwrites PEQ or volume.
+- **Hardware Output Gain Control**: Switch DAC output gain (`Low` and `High` on standard models; `Low`, `Medium`, and `High` on `Pro` models) in isolation from EQ and filter settings.
+- **AutoEQ Integration**: Fetch headphone/IEM measurements directly from the [AutoEq](https://github.com/jaakkopasanen/AutoEq) online GitHub database or a local folder/file, choose a target curve (flat, Harman, diffuse field, or custom), and either compute a clip-safe PEQ curve locally (up to `Max filters`) or load pre-computed `ParametricEQ.txt` profiles directly.
+- **Flat Reference Visualization**: Toggleable dashed **FLAT** curve on the graph showing the un-equalized reference level adjusted by preamp.
+- **Profile Library & Slot Tracking**: Save named EQ presets locally inside the app, load them in one click (undoable), rename, export, or delete entries, import `.txt` files, and see which library profile was last pushed to your dongle.
+- **EqualizerAPO `.txt` Import / Export & Backups**: Save and load profiles in standard EqualizerAPO / `eq.hangout.audio` `.txt` format (supporting both `.` and `,` decimal separators) to back up or share curves.
+- **Full Undo / Redo History**: Revert or replay band edits, loaded profiles, and AutoEQ results (`Ctrl+Z`, `Ctrl+Y` / `Ctrl+Shift+Z`).
+- **Cross-Platform & Installable Web App (PWA)**: Runs natively on Windows and Android, builds from source for Linux and macOS, and includes a WebHID browser app that can be installed as an offline-capable PWA. Android includes an optional **Open when device is plugged in** setting (disabled by default), and wide screens use a unified two-panel **Volume** + **EQ** desktop layout while phones organize controls into **EQ**, **Device**, **Profiles**, and **Settings** tabs.
 
-## Setup
-
-
-### Android
-
-Install the APK and connect the dongle over USB-C / OTG. Android asks for permission to access the USB device the first time the app uses it; allow it.
+## Platform Setup
 
 ### Windows
 
+1. Download the Windows release `.zip` archive from [Releases](https://github.com/rpalik/lifeme-peq/releases).
+2. Extract all files into a dedicated folder.
+3. Run `meizupeq.exe`.
+
+### Android
+
+Install the APK from [Releases](https://github.com/rpalik/lifeme-peq/releases) and connect your DAC over USB-C / OTG. Android will prompt for USB device permission the first time the app accesses the dongle. If you want Android to offer opening MeizuPEQ automatically whenever the dongle is plugged in, enable **Settings → Open when device is plugged in** (disabled by default).
+
+### Web (WebHID)
+
+Open the hosted web app in a Chromium-based desktop browser (Chrome, Edge, Opera, or Chromium). Click **Connect Device** in the **Device** panel to grant USB HID access to your Lifeme DAC. Once loaded, the app can also be installed from **Settings → Web App** (or the browser's install button) for offline use.
 
 ## Usage
 
-Plug in the dongle and click **Refresh List** (F5); it appears in the Device list. In the browser, click **Connect Device** first. Select it to use it for all device actions. With several Walkplay devices, pick the right one or enter its PID.
+Plug in your Meizu Lifeme Mblu DAC and click **Refresh List** (`F5`)—on the web, click **Connect Device** first—then select it from the **Device** list. The app filters for Lifeme dongles automatically; if multiple Lifeme devices are connected, select the target device or specify its `PID`.
 
-On phones and small screens, **Push EQ to Device** and **Load EQ from Device** are also in the top bar, so they're reachable from every tab.
+On phones and narrow windows, **Load EQ from Device** and **Push EQ to Device** remain pinned in the top app bar for quick access from any tab.
 
+### Editing & Pushing an EQ
 
-### Building an EQ
+1. Tap/click the graph to place a band and drag its handle, or type exact frequency (`Hz`), gain (`dB`), and `Q` values in **Selected Filter**. Changes update immediately.
+2. Choose the filter curve shape in **Type** (`PK`, `LSQ`, `HSQ`, `LP`, `HP`).
+3. To edit multiple bands together, `Ctrl`/`Shift`-click them in the **Filters** list (or long-press on touch); editing a field updates all selected bands.
+4. Set your desired **Volume** (`0–100`) and click **Push EQ to Device** (`Ctrl+P`). After confirmation, MeizuPEQ switches the dongle to the `USER` preset slot, writes your bands (padded up to **Max filters**), and preserves your DAC filter and output gain.
 
-1. Tap the graph to place a band, then drag it, or type exact values in the **Selected Filter** panel. Changes apply immediately.
-2. Pick the filter type in **Type**.
-3. To edit several bands at once, Ctrl-/Shift-click them in the **Filters** list (long-press on touch); a changed field applies to all selected bands.
-4. Set **Slot** and **Preamp** and click **Push EQ to Device**. You're asked to confirm before the slot is overwritten.
+The dashed **FLAT** line on the graph shows the flat un-equalized response relative to preamp: for example, with a `−6 dB` preamp it sits at `+6 dB`. Portions of the curve above this line are louder than bypassed audio. Toggle visibility with **FLAT** in the corner of the graph.
 
-The dashed **FLAT** line on the graph is the level with the EQ off. The preamp lowers everything you hear, so the line moves the opposite way: with a −6 dB preamp it sits at +6 dB. Where the curve is above it, the EQ is louder than no EQ. Toggle it with **FLAT** in the graph's corner.
+### Hardware Presets, Filters & Gain
+
+- **EQ Presets**: Click any of `FLAT`, `POP`, `ROCK`, `VOICE`, `BASS`, `MOVIE`, `GAME`, or `USER` in the **EQ** box to switch the dongle's active hardware EQ mode immediately. The currently active preset is highlighted in accent blue.
+- **DAC Filters & Gain**: Open **Filters & Gain** from the top bar on desktop/web, or scroll to **Filters** and **Gain** on the **Device** tab on mobile. The active filter (`FAST-LL`, `FAST-PC`, `SLOW-LL`, `SLOW-PC`, `NON OS`) and gain level (`Low` / `Medium` / `High`, depending on model) are fetched from the dongle and marked with a checkmark.
 
 ### AutoEQ
 
-1. Click **Compute AutoEQ** (Ctrl+Shift+A).
-2. The first time, choose **Download Online Database** (the AutoEq measurements on GitHub) or **Choose Local Folder...** with measurement `.txt`/`.csv` files. The choice is remembered.
-3. Search for your model and select it. The same model often has measurements from several sources, shown in brackets. Downloads are cached. **Browse File Instead...** uses a single local file, **Change Database...** switches the source.
-4. Pick a target: flat, a target from AutoEq's library (Harman, diffuse field, ...), or your own target file.
-5. The generated bands and preamp replace the current EQ. Review them, then push.
+1. Click **Compute AutoEQ** (`Ctrl+Shift+A`).
+2. On first use, choose **Download Online Database** (AutoEq measurements on GitHub) or **Choose Local Folder...** containing `.txt`/`.csv` measurement files. Your choice is saved.
+3. Search for and pick your headphone/IEM model (multiple measurement sources appear in brackets). Online downloads are cached locally; use **Browse File Instead...** for a single local file or **Change Database...** to switch sources.
+4. Choose a target response: flat, an AutoEq library target (Harman, diffuse field, etc.), or a custom target file.
+5. Review the generated bands and preamp, then push to your DAC.
 
-> **Note:** Computing AutoEQ yourself is an experimental feature. It works, but results can differ from what autoeq.app or hangout.audio produce for the same measurement. For a well-tested result, use **Load Pre-computed AutoEQ** instead.
+> **Note:** Local **Compute AutoEQ** uses a ported optimizer whose curves can differ slightly from `autoeq.app` or `hangout.audio`. For reference AutoEq results, use **Load Pre-computed AutoEQ** (`Ctrl+Shift+L`), which downloads the `ParametricEQ.txt` generated by the AutoEq project directly (online database required).
 
-**Load Pre-computed AutoEQ** (Ctrl+Shift+L) skips the optimizer: pick a model from the online database the same way, and it loads the `ParametricEQ.txt` the AutoEq project computed for that measurement. If there are several (one per target), you pick one. This only works for models from the online database.
+### Profile Library & `.txt` Backups
 
-The AutoEQ database is fetched from GitHub, so AutoEQ needs an internet connection; everything else works offline.
+The **Library** panel (**Profiles** tab on phones) stores named profiles inside the app:
 
-### Profile library
+- **Save to Library** (`Ctrl+Shift+S`) saves the active EQ curve under a custom name and marks it with a checkmark until modified.
+- Click/tap a saved profile to load it (undoable), or open its menu to **Rename**, **Export to File**, or **Delete**.
+- **Import File to Library** imports a `.txt` profile into the library.
+- **Load Profile from File** (`Ctrl+O`) and **Save Profile to File** (`Ctrl+S`) read and export standalone EqualizerAPO `.txt` files. Pushing tracks the last library profile written per device, and **Load EQ from Device** matches recognized curves back to library entries.
 
-The **Library** panel (the **Profiles** tab on phones) keeps named profiles in the app.
+### Settings & Diagnostics
 
-- **Save to Library** (bookmark icon, Ctrl+Shift+S) stores the current EQ under a name. The profile you're editing is marked with a check until you change it.
-- Tap a profile to load it (undoable). Its menu has **Rename**, **Export to File** and **Delete**.
-- **Import File to Library** adds a `.txt` profile.
-- Pushing records which profile went to which slot, and **Load EQ from Device** recognizes a library profile on the device. The **Device** panel lists this per slot for the selected dongle.
+Open **Settings** (gear icon on desktop/web, **Settings** tab on phones) to configure:
 
-### Profile files and backups
+- **Flat reference line** and **Show Q as bandwidth**
+- **Max filters** (`1–8`, whole integers only; defines how many filter slots pushes pad to and how many bands AutoEQ generates)
+- **Open when device is plugged in** (Android only, off by default)
+- **Web App** PWA installation status (Web only)
+- **Log** (device communication log and copyable platform diagnostics for bug reports) and **About MeizuPEQ** (version and repository links)
 
-- **Load Profile from File** loads a `.txt` profile. OFF bands, zero-gain bands and duplicate bands are dropped.
-- **Save Profile to File** saves the current EQ and preamp.
-- To back up the device, use **Load EQ from Device**, then **Save Profile to File** or **Save to Library**.
+Use **Get Slot / Version** (`Ctrl+G`) in the **Device** panel to inspect the dongle's firmware version, active EQ preset tag, and recorded slot history.
 
-### Settings
+### Keyboard Shortcuts
 
-**Settings** (the gear icon; a tab on phones) has the flat reference line, Q as bandwidth, **Max filters**, **Hardware buffer**, installing the web app, the **Log** (device messages, plus diagnostics to paste into an issue) and **About** (version and links to this repository).
-
-**Get Slot / Version** (Ctrl+G) shows the dongle's firmware version, active slot and what was last written to that slot.
-
-### Enabling / disabling the EQ
-
-**PEQ Enable / Disable** switches the device EQ on or off for a slot without changing what's stored, e.g. for A/B comparisons. Not all devices support this.
-
-### Keyboard shortcuts
-
-Shortcuts are also shown when hovering over a button.
+Shortcuts also appear in button tooltips on desktop and web.
 
 | Shortcut | Action |
 |---|---|
-| Ctrl+Z | Undo |
-| Ctrl+Y / Ctrl+Shift+Z | Redo |
-| Ctrl+B | Add Band |
-| Ctrl+D | Delete Band |
-| Ctrl+Shift+D | Delete All |
-| Ctrl+E | Load EQ from Device |
-| Ctrl+S | Save Profile to File |
-| Ctrl+Shift+S | Save to Library |
-| Ctrl+O | Load Profile from File |
-| Ctrl+Shift+A | Compute AutoEQ |
-| Ctrl+Shift+L | Load Pre-computed AutoEQ |
-| Ctrl+P | Push EQ to Device |
-| F5 | Refresh List |
-| Ctrl+G | Get Slot / Version |
-| Ctrl+Shift+E | Enable PEQ |
-| Ctrl+Shift+X | Disable PEQ |
+| `Ctrl+Z` | Undo |
+| `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
+| `Ctrl+B` | Add Band |
+| `Ctrl+D` | Delete Band |
+| `Ctrl+Shift+D` | Delete All |
+| `Ctrl+E` | Load EQ from Device |
+| `Ctrl+S` | Save Profile to File |
+| `Ctrl+Shift+S` | Save to Library |
+| `Ctrl+O` | Load Profile from File |
+| `Ctrl+Shift+A` | Compute AutoEQ |
+| `Ctrl+Shift+L` | Load Pre-computed AutoEQ |
+| `Ctrl+P` | Push EQ to Device |
+| `F5` | Refresh List |
+| `Ctrl+G` | Get Slot / Version |
 
-## Profile format
+## Profile Format
 
-The EqualizerAPO / eq.hangout.audio `.txt` format. Decimal commas and points both work.
+Compatible with the EqualizerAPO / `eq.hangout.audio` `.txt` format (supports both `.` and `,` decimal separators):
 
-```
-Preamp: -6,0 dB
-Filter 1: ON PK Fc 1000,0 Hz Gain 3,5 dB Q 1,000
-Filter 2: ON LS Fc 80,0 Hz Gain -2,0 dB Q 0,707
-Filter 3: OFF PK Fc 100,0 Hz Gain 0,0 dB Q 1,000
+```text
+Preamp: -6.0 dB
+Filter 1: ON PK Fc 1000.0 Hz Gain 3.5 dB Q 1.000
+Filter 2: ON LS Fc 80.0 Hz Gain -2.0 dB Q 0.707
+Filter 3: OFF PK Fc 100.0 Hz Gain 0.0 dB Q 1.000
 ```
 
-Filter types: `PK`, `LS`/`LSC`/`LSQ`, `HS`/`HSC`/`HSQ`, `LP`, `HP`. OFF bands and peaking/shelf bands with 0 dB gain are treated as disabled.
+Supported filter types: `PK`, `LS`/`LSC`/`LSQ`, `HS`/`HSC`/`HSQ`, `LP`, `HP`. `OFF` bands and peaking/shelf bands with `0 dB` gain are ignored on load.
 
-## Supported hardware
+## Supported Hardware
 
-Meizu Lifeme Mblu HID devices.
+Meizu Lifeme Mblu USB-C HID DAC dongles (Vendor ID `0x3302` and HID devices containing `lifeme` in their product name).
 
-## Building from source
+## Building from Source
 
-Needs the [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable channel).
+Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable channel).
 
-```
+```bash
 flutter pub get
 flutter test
-flutter run                      # run on this machine
-flutter build apk --release      # or: linux, windows, macos, web
+flutter run --dart-define=APP_VERSION=0.2
+flutter build windows --release --dart-define=APP_VERSION=0.2
+flutter build apk --release --dart-define=APP_VERSION=0.2
+flutter build web --release --no-web-resources-cdn --dart-define=APP_VERSION=0.2
 ```

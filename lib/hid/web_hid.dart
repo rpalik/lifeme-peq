@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
 
+import '../core/walkplay.dart';
 import 'hid.dart';
 
 /// HID through the browser's WebHID API (Chrome, Edge, Opera on desktop).
@@ -42,7 +43,23 @@ class WebHid extends HidBackend {
   Future<List<HidDeviceInfo>> enumerate() async {
     final hid = _hid;
     if (hid == null) return [];
-    _devices = (await hid.getDevices().toDart).toDart;
+    final raw = (await hid.getDevices().toDart).toDart;
+    final sizesByDevice = <_HidDevice, Map<int, int>>{
+      for (final d in raw) d: _outputReportSizes(d.collections.toDart),
+    };
+    // Composite USB-C DACs expose both a vendor HID interface (report 0x4B)
+    // and media-key / consumer-control HID interfaces; prefer the protocol one.
+    final withProtocolReport = [
+      for (final d in raw)
+        if (sizesByDevice[d]!.containsKey(reportId)) d,
+    ];
+    final withOutputReport = [
+      for (final d in raw)
+        if (sizesByDevice[d]!.isNotEmpty) d,
+    ];
+    _devices = withProtocolReport.isNotEmpty
+        ? withProtocolReport
+        : (withOutputReport.isNotEmpty ? withOutputReport : raw);
     return [
       for (var i = 0; i < _devices.length; i++)
         HidDeviceInfo(
@@ -75,25 +92,12 @@ class _WebHidConnection implements HidConnection {
   late final JSFunction _listener = _onReport.toJS;
 
   /// Declared payload size (bytes, without the id) of each output report.
-  late final Map<int, int> _outputSizes = _reportSizes(_dev.collections.toDart);
+  late final Map<int, int> _outputSizes = _outputReportSizes(
+    _dev.collections.toDart,
+  );
 
   _WebHidConnection(this._dev) {
     _dev.addEventListener('inputreport', _listener);
-  }
-
-  static Map<int, int> _reportSizes(List<_HidCollectionInfo> collections) {
-    final sizes = <int, int>{};
-    for (final c in collections) {
-      for (final r in c.outputReports.toDart) {
-        var bits = 0;
-        for (final item in r.items.toDart) {
-          bits += item.reportSize * item.reportCount;
-        }
-        sizes[r.reportId] = (bits + 7) ~/ 8;
-      }
-      sizes.addAll(_reportSizes(c.children.toDart));
-    }
-    return sizes;
   }
 
   void _onReport(web.Event event) {
@@ -148,6 +152,21 @@ class _WebHidConnection implements HidConnection {
 // ---------------------------------------------------------------------------
 // WebHID bindings (package:web doesn't include them)
 // ---------------------------------------------------------------------------
+
+Map<int, int> _outputReportSizes(List<_HidCollectionInfo> collections) {
+  final sizes = <int, int>{};
+  for (final c in collections) {
+    for (final r in c.outputReports.toDart) {
+      var bits = 0;
+      for (final item in r.items.toDart) {
+        bits += item.reportSize * item.reportCount;
+      }
+      sizes[r.reportId] = (bits + 7) ~/ 8;
+    }
+    sizes.addAll(_outputReportSizes(c.children.toDart));
+  }
+  return sizes;
+}
 
 @JS('navigator.hid')
 external _Hid? get _hid;

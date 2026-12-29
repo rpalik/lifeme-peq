@@ -38,7 +38,13 @@ class Settings extends ChangeNotifier {
       if (j is Map) {
         showFlatReference = _read(j['showFlatReference'], showFlatReference);
         qAsBandwidth = _read(j['qAsBandwidth'], qAsBandwidth);
-        maxFilters = _read(j['maxFilters'], maxFilters);
+        final rawMax = j['maxFilters'];
+        if (rawMax is int && rawMax >= 1 && rawMax <= defaultMaxFilters) {
+          maxFilters = rawMax;
+        } else {
+          maxFilters = defaultMaxFilters;
+          shouldSave = true;
+        }
         bufferDb = _read<num>(j['bufferDb'], bufferDb).toDouble();
         openOnDevicePlug = _read(j['openOnDevicePlug'], openOnDevicePlug);
         final rawVol = j['volume'];
@@ -59,6 +65,9 @@ class Settings extends ChangeNotifier {
     }
     if (shouldSave) _save();
   }
+
+  static int sanitizeMaxFilters(int value) =>
+      value >= 1 && value <= defaultMaxFilters ? value : defaultMaxFilters;
 
   static T _read<T>(Object? value, T fallback) => value is T ? value : fallback;
 
@@ -84,7 +93,9 @@ class Settings extends ChangeNotifier {
   }) {
     this.showFlatReference = showFlatReference ?? this.showFlatReference;
     this.qAsBandwidth = qAsBandwidth ?? this.qAsBandwidth;
-    this.maxFilters = maxFilters ?? this.maxFilters;
+    if (maxFilters != null) {
+      this.maxFilters = sanitizeMaxFilters(maxFilters);
+    }
     this.bufferDb = bufferDb ?? this.bufferDb;
     if (volume != null) {
       this.volume = sanitizeVolume(volume);

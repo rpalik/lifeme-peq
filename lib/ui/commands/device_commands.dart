@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/band.dart';
 import '../../core/walkplay.dart';
+import '../../hid/hid.dart';
 import '../../state/device_controller.dart';
 import '../../state/profile_library.dart';
 import '../dialogs.dart';
@@ -22,6 +23,14 @@ class DeviceCommands {
 
   Future<void> refresh() async {
     await host.runTask(device.refresh);
+    if (device.devices.isNotEmpty) {
+      await loadActivePreset();
+    }
+  }
+
+  Future<void> selectDevice(HidDeviceInfo d) async {
+    device.select(d);
+    await loadActivePreset();
   }
 
   Future<void> connect() async {
@@ -37,7 +46,10 @@ class DeviceCommands {
     );
     if (result == null || !host.context.mounted) return;
     final (info, d) = result;
-    final slot = info.slot < 0 ? 'unknown' : '${info.slot}';
+    final preset = EqPreset.fromTag(info.slot);
+    final slot = info.slot < 0
+        ? 'unknown'
+        : '${info.slot}${preset != null ? ' (${preset.label})' : ''}';
     final lines = [
       'Device: ${d.product.isEmpty ? 'unnamed' : d.product} '
           '(0x${hex4(d.vendorId)}:0x${hex4(d.productId)})',
@@ -54,25 +66,6 @@ class DeviceCommands {
       }
     }
     await showInfo(host.context, 'Device Info', lines.join('\n'));
-  }
-
-  Future<void> enable() async {
-    final slot = device.enableSlot;
-    await host.runTask(
-      () => device.withDevice((dev, _) async {
-        await dev.enablePeq(true, slot);
-        _log('PEQ enabled on slot $slot');
-      }),
-    );
-  }
-
-  Future<void> disable() async {
-    await host.runTask(
-      () => device.withDevice((dev, _) async {
-        await dev.enablePeq(false);
-        _log('PEQ disabled');
-      }),
-    );
   }
 
   Future<void> loadFromDevice() async {
@@ -94,15 +87,25 @@ class DeviceCommands {
             slotHint: await dev.getCurrentSlot(),
             bufferDb: buffer,
           ),
-          DeviceController.keyOf(info),
+          info,
         ),
       ),
     );
     if (pulled == null) return;
-    final (result, deviceKey) = pulled;
+    final (result, info) = pulled;
+    final deviceKey = DeviceController.keyOf(info);
     model.setFilters(result.filters, result.preamp);
     if (result.volume != null) {
       device.setText(volume: '${sanitizeVolume(result.volume)}');
+    }
+    final detected = EqPreset.detect(result.currentSlot, result.filters);
+    device.updateDacState(
+      preset: detected,
+      clearPreset: detected == null,
+      productName: info.product,
+    );
+    if (detected == EqPreset.user) {
+      device.cacheUserBands(deviceKey, result.filters);
     }
     if (result.currentSlot >= 0) {
       final saved = library.matching(
@@ -126,13 +129,13 @@ class DeviceCommands {
       await showInfo(context, 'No Filters', 'Add at least one EQ band first.');
       return false;
     }
-    final slot = device.pushSlot;
+    final slot = EqPreset.user.tag;
     if (confirm &&
         !await askYesNo(
           context,
           'Push EQ to Device',
-          'Push ${model.filters.length} band(s) to slot $slot on the device? '
-              'This overwrites the EQ stored in that slot.',
+          'Switch device to USER and push ${model.filters.length} band(s)? '
+              'This overwrites the USER EQ on the device.',
         )) {
       return false;
     }
@@ -166,8 +169,13 @@ class DeviceCommands {
     final trimmed = model.filters.length > max ? model.filters.sublist(0, max) : model.filters;
     final filters = padForPush(trimmed, max);
     final volume = device.normalizeVolume();
-    final ok = await host.runTask(
+    final product = await host.runTask(
       () => device.withDevice((dev, info) async {
+        final current = await dev.getCurrentSlot();
+        if (current != slot) {
+          await dev.enablePeq(true, slot);
+          _log('Switched device to USER (tag $slot) before pushing EQ');
+        }
         await dev.push(
           slot,
           preamp,
@@ -176,15 +184,90 @@ class DeviceCommands {
           volume: volume,
           activateSlot: true,
         );
+        final key = DeviceController.keyOf(info);
+        device.cacheUserBands(key, filters);
         _log(
-          'EQ pushed to device on slot $slot (${filters.length} slots)'
+          'EQ pushed to USER (slot $slot, ${filters.length} slots)'
           '${saved != null ? ': "${saved.name}"' : ''}',
         );
-        library.recordSlot(DeviceController.keyOf(info), slot, saved?.name);
-        return true;
+        library.recordSlot(key, slot, saved?.name);
+        return info.product;
       }),
     );
-    return ok == true;
+    if (product != null) {
+      device.updateDacState(preset: EqPreset.user, productName: product);
+      return true;
+    }
+    return false;
+  }
+
+  /// Read the active EQ preset silently (clearing highlight if unknown).
+  Future<void> loadActivePreset() async {
+    if (device.eqBusy) return;
+    device.setEqBusy(true);
+    try {
+      final max = host.settings.maxFilters;
+      final read = await device.withDevice((dev, info) async {
+        final preset = await dev.readEqPreset(maxFilters: max);
+        return (preset: preset, product: info.product);
+      });
+      if (read.preset != null) {
+        _log('Active EQ preset: ${read.preset!.label}');
+      }
+      device.updateDacState(
+        preset: read.preset,
+        clearPreset: read.preset == null,
+        productName: read.product,
+      );
+    } catch (e) {
+      _log('Could not read active EQ preset: ${errorText(e)}');
+      device.updateDacState(clearPreset: true);
+    } finally {
+      device.setEqBusy(false);
+    }
+  }
+
+  /// Switch only the active EQ preset on the device without altering volume,
+  /// DAC filter, or DAC gain. Caches USER bands before switching away.
+  Future<void> setEqPreset(EqPreset preset) async {
+    if (device.eqBusy) return;
+    device.setEqBusy(true);
+    try {
+      final max = host.settings.maxFilters;
+      final buffer = host.settings.bufferDb;
+      final product = await device.withDevice((dev, info) async {
+        final key = DeviceController.keyOf(info);
+        if (preset != EqPreset.user &&
+            device.cachedUserBandsFor(key) == null &&
+            (await dev.getCurrentSlot()) == EqPreset.user.tag) {
+          final currentUser = await dev.pull(
+            max,
+            slotHint: EqPreset.user.tag,
+            bufferDb: buffer,
+          );
+          device.cacheUserBands(key, currentUser.filters);
+        }
+        await dev.writeEqPreset(
+          preset,
+          userBands: device.cachedUserBandsFor(key),
+          maxFilters: max,
+        );
+        return info.product;
+      });
+      _log('Active EQ preset set to ${preset.label}');
+      device.updateDacState(preset: preset, productName: product);
+    } catch (e) {
+      final text = errorText(e);
+      _log('ERROR: $text');
+      device.updateDacState(clearPreset: true);
+      if (host.context.mounted) {
+        ScaffoldMessenger.of(
+          host.context,
+        ).showSnackBar(SnackBar(content: Text(text)));
+      }
+    } finally {
+      device.setEqBusy(false);
+    }
   }
 
   /// Read the active DAC filter and gain mode silently (clearing markers if

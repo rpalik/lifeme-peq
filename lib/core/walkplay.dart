@@ -97,6 +97,120 @@ enum DacGain {
   }
 }
 
+/// Hardware EQ preset modes on Lifeme HS1 / HS1 Pro (stored in cmd 0x09 tag).
+/// Tag 0x05 is unused on tested firmware; USER is writable at tag 0x08.
+enum EqPreset {
+  flat(0x00, 'FLAT', [
+    (50.0, 0.75, 0.0),
+    (200.0, 0.75, 0.0),
+    (500.0, 0.75, 0.0),
+    (1000.0, 0.75, 0.0),
+    (2000.0, 0.75, 0.0),
+    (4000.0, 0.75, 0.0),
+    (8000.0, 0.75, 0.0),
+    (16000.0, 0.75, 0.0),
+  ]),
+  pop(0x01, 'POP', [
+    (50.0, 0.65, 6.0),
+    (125.0, 0.75, -3.0),
+    (250.0, 0.75, -2.0),
+    (500.0, 0.75, 5.0),
+    (1000.0, 0.75, 4.0),
+    (2000.0, 0.75, -4.0),
+    (4000.0, 0.75, -3.0),
+    (10000.0, 0.60, 8.0),
+  ]),
+  rock(0x02, 'ROCK', [
+    (50.0, 0.65, 6.0),
+    (125.0, 0.75, 2.0),
+    (250.0, 0.75, 1.0),
+    (500.0, 0.75, -3.0),
+    (1000.0, 0.75, -4.0),
+    (2000.0, 0.75, 2.0),
+    (4000.0, 0.75, 1.0),
+    (10000.0, 0.60, 6.0),
+  ]),
+  voice(0x03, 'VOICE', [
+    (50.0, 0.65, -6.0),
+    (125.0, 0.75, -4.0),
+    (250.0, 0.75, -3.0),
+    (500.0, 0.75, 3.0),
+    (1000.0, 0.75, 4.0),
+    (2000.0, 0.75, 5.0),
+    (4000.0, 0.75, 4.0),
+    (10000.0, 0.60, -5.0),
+  ]),
+  bass(0x04, 'BASS', [
+    (31.0, 0.75, 3.0),
+    (62.0, 0.75, 3.0),
+    (125.0, 0.75, 5.0),
+    (250.0, 0.75, 3.0),
+    (500.0, 0.75, 0.0),
+    (1000.0, 0.75, -1.0),
+    (2000.0, 0.75, -1.0),
+    (4000.0, 0.75, -1.0),
+  ]),
+  movie(0x06, 'MOVIE', [
+    (50.0, 0.65, 3.0),
+    (125.0, 0.75, 4.0),
+    (250.0, 0.60, 5.0),
+    (500.0, 0.75, 2.0),
+    (1000.0, 0.75, 0.0),
+    (4000.0, 0.75, 4.0),
+    (6000.0, 0.12, 2.0),
+    (8000.0, 0.60, 4.8),
+  ]),
+  game(0x07, 'GAME', [
+    (50.0, 0.60, -7.0),
+    (125.0, 0.75, 5.0),
+    (250.0, 0.75, 4.0),
+    (500.0, 0.75, 3.0),
+    (1000.0, 0.75, 4.0),
+    (2000.0, 0.75, 4.0),
+    (4000.0, 0.75, 4.0),
+    (8000.0, 0.75, 4.0),
+  ]),
+  user(0x08, 'USER', [
+    (50.0, 0.75, 0.0),
+    (200.0, 0.75, 0.0),
+    (500.0, 0.75, 0.0),
+    (1000.0, 0.75, 0.0),
+    (2000.0, 0.75, 0.0),
+    (4000.0, 0.75, 0.0),
+    (8000.0, 0.75, 0.0),
+    (16000.0, 0.75, 0.0),
+  ]);
+
+  final int tag;
+  final String label;
+  final List<(double, double, double)> _specs;
+  const EqPreset(this.tag, this.label, this._specs);
+
+  List<Band> get bands => [
+    for (final (freq, q, gain) in _specs)
+      Band(type: 'PK', freq: freq, gain: gain, q: q),
+  ];
+
+  static EqPreset? fromTag(int tag) {
+    for (final p in values) {
+      if (p.tag == tag) return p;
+    }
+    return null;
+  }
+
+  /// Resolve the active preset from hardware [tag] and optional [bands].
+  /// Because legacy tools push custom EQs with tag 0, [flat] is only reported
+  /// when pulled [bands] are also all flat (0 dB or disabled).
+  static EqPreset? detect(int tag, [List<Band>? bands]) {
+    final candidate = fromTag(tag);
+    if (candidate != flat || bands == null) return candidate;
+    final allFlat = bands.every(
+      (b) => b.disabled == true || b.gain.abs() < 0.05,
+    );
+    return allFlat ? flat : null;
+  }
+}
+
 const filterTypeToByte = {'LSQ': 1, 'PK': 2, 'HSQ': 3, 'LP': 4, 'HP': 5};
 final byteToFilterType = {
   for (final e in filterTypeToByte.entries) e.value: e.key,
@@ -144,9 +258,20 @@ List<int> computeIirFilter(double freq, double gain, double q) {
 }
 
 /// PEQ_VALUES write packet for band [index] of [slot].
-List<int> buildFilterPacket(int index, Band f, int slot) => [
+/// When [zeroCoefficients] is true, the 20-byte Q30 blob is zeroed like the
+/// stock Lifeme app (the CB1200 DSP derives biquads from freq/Q/gain/type).
+List<int> buildFilterPacket(
+  int index,
+  Band f,
+  int slot, {
+  bool zeroCoefficients = false,
+}) => [
   _write, cmdPeqValues, 0x18, 0x00, index, 0x00, 0x00, //
-  ...computeIirFilter(f.freq, f.gain, f.q),
+  ...(zeroCoefficients
+      ? const <int>[
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ]
+      : computeIirFilter(f.freq, f.gain, f.q)),
   ..._leBytes(f.freq, 2),
   ..._leBytes(pyRound(f.q * 256), 2),
   ..._leBytes(pyRound(f.gain * 256) & 0xFFFF, 2),
@@ -392,6 +517,59 @@ class WalkplayDevice {
     }
   }
 
+  /// Read the active EQ preset (cmd 0x09 tag byte), or null if unrecognized.
+  /// When tag 0 is reported, reads all bands to distinguish FLAT from legacy
+  /// slot-0 custom PEQ curves.
+  Future<EqPreset?> readEqPreset({int maxFilters = defaultMaxFilters}) async {
+    final resp = await _query([_read, cmdPeqValues, _end], cmdPeqValues, 1.5);
+    final tag = resp.length > 35 ? resp[35] : -1;
+    final candidate = EqPreset.fromTag(tag);
+    if (candidate != EqPreset.flat) return candidate;
+    final bands = await _readBands(maxFilters, timeout: 4.0);
+    return EqPreset.detect(tag, bands);
+  }
+
+  /// Switch only the active EQ preset (without altering volume, filter, or
+  /// gain) and verify the tag read-back matches [preset].
+  Future<void> writeEqPreset(
+    EqPreset preset, {
+    List<Band>? userBands,
+    int maxFilters = defaultMaxFilters,
+  }) async {
+    final source = preset == EqPreset.user
+        ? (userBands ?? preset.bands)
+        : preset.bands;
+    final trimmed = source.length > maxFilters
+        ? source.sublist(0, maxFilters)
+        : source;
+    final padded = padForPush(trimmed, maxFilters);
+    final zeroCoeffs = preset != EqPreset.user;
+    for (var i = 0; i < padded.length; i++) {
+      await sendReport(
+        buildFilterPacket(
+          i,
+          padded[i],
+          preset.tag,
+          zeroCoefficients: zeroCoeffs,
+        ),
+      );
+      await _sleep(20);
+    }
+    await _sleep(100);
+    await sendReport([_write, cmdTempWrite, 0x04, 0x00, 0x00, 0xFF, 0xFF, _end]);
+    await _sleep(100);
+    await sendReport([_write, cmdFlashEq, _end]);
+    await _sleep(150);
+
+    final resp = await _query([_read, cmdPeqValues, _end], cmdPeqValues, 1.5);
+    final actualTag = resp.length > 35 ? resp[35] : -1;
+    if (actualTag != preset.tag) {
+      throw StateError(
+        'Device did not switch EQ to ${preset.label} (read tag $actualTag)',
+      );
+    }
+  }
+
   /// Write [filters] to [slot], set the gain/volume register, and flash.
   Future<void> push(
     int slot,
@@ -470,12 +648,9 @@ class WalkplayDevice {
     );
   }
 
-  /// Read [maxFilters] bands and the gain register.
-  Future<PullResult> pull(
+  Future<List<Band>> _readBands(
     int maxFilters, {
-    int slotHint = -1,
     double timeout = 10.0,
-    double bufferDb = defaultGlobalGainBuffer,
   }) async {
     for (var i = 0; i < maxFilters; i++) {
       await sendReport([_read, cmdPeqValues, 0x00, 0x00, i, _end]);
@@ -513,6 +688,18 @@ class WalkplayDevice {
         'Warning: only received ${filters.length}/$maxFilters filters before timeout.',
       );
     }
+    final keys = filters.keys.toList()..sort();
+    return [for (final k in keys) filters[k]!];
+  }
+
+  /// Read [maxFilters] bands and the gain register.
+  Future<PullResult> pull(
+    int maxFilters, {
+    int slotHint = -1,
+    double timeout = 10.0,
+    double bufferDb = defaultGlobalGainBuffer,
+  }) async {
+    final bands = await _readBands(maxFilters, timeout: timeout);
 
     int globalGain;
     double preamp;
@@ -542,10 +729,7 @@ class WalkplayDevice {
       }
     }
 
-    final keys = filters.keys.toList()..sort();
-    return PullResult(slotHint, globalGain, preamp, [
-      for (final k in keys) filters[k]!,
-    ], volume: volume);
+    return PullResult(slotHint, globalGain, preamp, bands, volume: volume);
   }
 
   Future<void> enablePeq(bool enable, [int slotId = 0]) async {
