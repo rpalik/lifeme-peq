@@ -13,6 +13,12 @@ A dedicated cross-platform application for configuring parametric EQ, hardware E
 
 > Any USB HID device containing `lifeme` in its product name is automatically recognized in addition to the explicit product IDs above.
 
+## Screenshots
+
+| Main Window | Filters & Gain |
+|---|---|
+| <img src="screenshots/mpeq_win1.jpg" alt="MeizuPEQ Windows main window" width="380"> | <img src="screenshots/mpeq_win2.jpg" alt="MeizuPEQ Windows Filters and Gain screen" width="380"> |
+
 ## Original Project
 
 Forked from and built upon [devilAPI/walkplay-eqloader](https://github.com/devilAPI/walkplay-eqloader), adapted and extended specifically for the Meizu Lifeme Mblu HID protocol.
