@@ -1,6 +1,6 @@
 # MeizuPEQ — Meizu Lifeme Mblu PEQ Controller
 
-A dedicated cross-platform application for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software. Currently in pre-alpha (`v0.2`).
+A dedicated, fully functional cross-platform application (`v0.2`) for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software.
 
 ## Known Devices
 
