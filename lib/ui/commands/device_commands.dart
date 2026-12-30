@@ -16,20 +16,31 @@ class DeviceCommands {
   final TaskHost host;
   final DeviceController device;
   final ProfileLibrary library;
+  bool _dacControlsVisible = false;
 
   DeviceCommands(this.host, this.device, this.library);
 
   void _log(String s) => host.model.log(s);
 
+  void setDacControlsVisible(bool visible) {
+    _dacControlsVisible = visible;
+  }
+
   Future<void> refresh() async {
     await host.runTask(device.refresh);
     if (device.devices.isNotEmpty) {
+      if (_dacControlsVisible) {
+        await loadFilterAndGain();
+      }
       await loadActivePreset();
     }
   }
 
   Future<void> selectDevice(HidDeviceInfo d) async {
     device.select(d);
+    if (_dacControlsVisible) {
+      await loadFilterAndGain();
+    }
     await loadActivePreset();
   }
 
@@ -270,26 +281,44 @@ class DeviceCommands {
     }
   }
 
-  /// Read the active DAC filter and gain mode silently (clearing markers if
-  /// unavailable). Used when opening Filters & Gain or the mobile Device tab.
+  Future<T?> _readProp<T>(
+    WalkplayDevice dev,
+    String name,
+    Future<T?> Function() fn,
+  ) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await fn();
+      } catch (e) {
+        if (attempt == 1) {
+          _log('Could not read $name: ${errorText(e)}');
+        } else if (dev.dacReconfigSettle > Duration.zero) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Read the active DAC filter, gain mode, and LED state silently (clearing
+  /// markers/state if unavailable). Used when opening Filters & Gain or the
+  /// mobile Device tab.
   Future<void> loadFilterAndGain() async {
     if (device.dacBusy) return;
     device.setDacBusy(true);
     try {
       final read = await device.withDevice((dev, info) async {
-        DacFilter? filter;
-        DacGain? gain;
-        try {
-          filter = await dev.readDacFilter();
-        } catch (e) {
-          _log('Could not read DAC filter: ${errorText(e)}');
-        }
-        try {
-          gain = await dev.readGainMode(productName: info.product);
-        } catch (e) {
-          _log('Could not read DAC gain: ${errorText(e)}');
-        }
-        return (filter: filter, gain: gain, product: info.product);
+        final settle = dev.dacReconfigSettle > Duration.zero;
+        final filter = await _readProp(dev, 'DAC filter', dev.readDacFilter);
+        if (settle) await Future<void>.delayed(const Duration(milliseconds: 20));
+        final gain = await _readProp(
+          dev,
+          'DAC gain',
+          () => dev.readGainMode(productName: info.product),
+        );
+        if (settle) await Future<void>.delayed(const Duration(milliseconds: 20));
+        final led = await _readProp(dev, 'DAC LED state', dev.readLed);
+        return (filter: filter, gain: gain, led: led, product: info.product);
       });
       if (read.filter != null) {
         _log('DAC filter: ${read.filter!.label}');
@@ -297,16 +326,51 @@ class DeviceCommands {
       if (read.gain != null) {
         _log('DAC gain: ${read.gain!.label}');
       }
+      if (read.led != null) {
+        _log('DAC LED: ${read.led! ? 'ON' : 'OFF'}');
+      }
       device.updateDacState(
         filter: read.filter,
         clearFilter: read.filter == null,
         gain: read.gain,
         clearGain: read.gain == null,
+        led: read.led,
+        clearLed: read.led == null,
         productName: read.product,
       );
     } catch (e) {
-      _log('Could not read filter/gain: ${errorText(e)}');
-      device.updateDacState(clearFilter: true, clearGain: true);
+      _log('Could not read filter/gain/LED: ${errorText(e)}');
+      device.updateDacState(
+        clearFilter: true,
+        clearGain: true,
+        clearLed: true,
+      );
+    } finally {
+      device.setDacBusy(false);
+    }
+  }
+
+  /// Switch the DAC LED indicator; updates state on success or clears on
+  /// failure.
+  Future<void> setLedEnabled(bool enabled) async {
+    if (device.dacBusy) return;
+    device.setDacBusy(true);
+    try {
+      final product = await device.withDevice((dev, info) async {
+        await dev.writeLed(enabled);
+        return info.product;
+      });
+      _log('DAC LED set to ${enabled ? 'ON' : 'OFF'}');
+      device.updateDacState(led: enabled, productName: product);
+    } catch (e) {
+      final text = errorText(e);
+      _log('ERROR: $text');
+      device.updateDacState(clearLed: true);
+      if (host.context.mounted) {
+        ScaffoldMessenger.of(
+          host.context,
+        ).showSnackBar(SnackBar(content: Text(text)));
+      }
     } finally {
       device.setDacBusy(false);
     }

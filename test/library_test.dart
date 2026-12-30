@@ -412,6 +412,11 @@ void main() {
         await stdDev.readGainMode(productName: 'lifeme HS1'),
         DacGain.high,
       );
+      stdConn.gainCode = 2;
+      expect(
+        await stdDev.readGainMode(productName: 'lifeme HS1'),
+        DacGain.high,
+      );
     });
 
     test('EqPreset tags, detection, and isolated preset switching', () async {
@@ -453,6 +458,7 @@ void main() {
       expect(writeCmds, isNot(contains(cmdGlobalGain)));
       expect(writeCmds, isNot(contains(cmdDacFilter)));
       expect(writeCmds, isNot(contains(cmdGainMode)));
+      expect(writeCmds, isNot(contains(cmdLed)));
       expect(writeCmds, isNot(contains(0x05)));
       expect(writeCmds, isNot(contains(0x17)));
       // Preset switch uses zeroed Q30 bytes and writes band 6 at 6000 Hz Q=0.12.
@@ -461,6 +467,71 @@ void main() {
       );
       expect(movieBand6.sublist(8, 28), List.filled(20, 0));
       expect(movieBand6[36], 0x06);
+    });
+
+    test('cmdLed reads and switches LED state in isolation', () async {
+      final proConn = _RecordingConnection(
+        volumeByte: 60,
+        filterCode: 3,
+        gainCode: 1,
+        ledByte: 0,
+        presetTag: 0x01,
+      );
+      final proDev = WalkplayDevice(
+        proConn,
+        (_) {},
+        productId: meizuHs1ProProductId,
+        dacReconfigSettle: Duration.zero,
+      );
+
+      expect(await proDev.readLed(), isFalse);
+      await proDev.writeLed(true);
+      expect(proConn.ledByte, 1);
+      expect(await proDev.readLed(), isTrue);
+      final ledOnPkt = proConn.written.lastWhere(
+        (p) => p[1] == 0x01 && p[2] == cmdLed,
+      );
+      expect(ledOnPkt.sublist(0, 5), [reportId, 0x01, cmdLed, 0x01, 0x01]);
+
+      await proDev.writeLed(false);
+      expect(proConn.ledByte, 0);
+      expect(await proDev.readLed(), isFalse);
+
+      // Volume, filter, gain, and EQ preset remain untouched.
+      expect(proConn.volumeByte, 60);
+      expect(proConn.filterCode, 3);
+      expect(proConn.gainCode, 1);
+      expect(proConn.presetTag, 0x01);
+
+      // Push / preset / filter / gain must not touch cmdLed.
+      proConn.written.clear();
+      await proDev.writeDacFilter(DacFilter.fastLl);
+      await proDev.writeGainMode(DacGain.high, productName: 'lifeme HS1 Pro');
+      await proDev.push(
+        0x08,
+        0.0,
+        padForPush([Band(type: 'PK', freq: 1000, gain: 2.0, q: 1.0)], 8),
+        volume: 60,
+      );
+      expect(
+        proConn.written.where((p) => p[1] == 0x01).map((p) => p[2]),
+        isNot(contains(cmdLed)),
+      );
+      expect(proConn.ledByte, 0);
+
+      proConn.failLedWrite = true;
+      await expectLater(proDev.writeLed(true), throwsStateError);
+    });
+
+    test('hidWriteLength trims zero-padded 65-byte reports to 64 or maxBytes', () {
+      final padded = Uint8List(65)..[0] = reportId..[1] = 0x80..[2] = cmdLed;
+      expect(hidWriteLength(padded), 64);
+      expect(hidWriteLength(padded, maxBytes: 64), 64);
+      expect(hidWriteLength(padded, maxBytes: 63), 63);
+
+      final full = Uint8List(65)..[0] = reportId..[64] = 0x55;
+      expect(hidWriteLength(full), 65);
+      expect(hidWriteLength(full, maxBytes: 64), 65);
     });
   });
 }
@@ -503,9 +574,11 @@ class _RecordingConnection extends HidConnection {
   int volumeByte;
   int filterCode;
   int gainCode;
+  int ledByte;
   int presetTag;
   bool failFilterWrite = false;
   bool failGainWrite = false;
+  bool failLedWrite = false;
   final int globalGainByte;
   final List<Uint8List> written = [];
   final _replies = Queue<Uint8List>();
@@ -514,6 +587,7 @@ class _RecordingConnection extends HidConnection {
     this.volumeByte = 0,
     this.filterCode = 3,
     this.gainCode = 1,
+    this.ledByte = 0,
     this.presetTag = 0,
     this.globalGainByte = 0,
   });
@@ -525,6 +599,7 @@ class _RecordingConnection extends HidConnection {
       if (data[2] == cmdPeqValues && data.length > 36) presetTag = data[36];
       if (data[2] == cmdGlobalGain) volumeByte = data[4];
       if (data[2] == cmdDacFilter && !failFilterWrite) filterCode = data[4];
+      if (data[2] == cmdLed && !failLedWrite) ledByte = data[4];
       if (data[2] == cmdGainMode && !failGainWrite) gainCode = data[4];
       return;
     }
@@ -550,6 +625,9 @@ class _RecordingConnection extends HidConnection {
       case cmdDacFilter:
         reply[3] = 0x00;
         reply[4] = filterCode;
+      case cmdLed:
+        reply[3] = 0x00;
+        reply[4] = ledByte;
       case cmdGainMode:
         reply[3] = 0x00;
         reply[4] = gainCode;

@@ -26,9 +26,16 @@ class _FiltersGainPageState extends State<FiltersGainPage> {
   @override
   void initState() {
     super.initState();
+    widget.commands.setDacControlsVisible(true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.commands.loadFilterAndGain();
     });
+  }
+
+  @override
+  void dispose() {
+    widget.commands.setDacControlsVisible(false);
+    super.dispose();
   }
 
   @override
@@ -43,6 +50,8 @@ class _FiltersGainPageState extends State<FiltersGainPage> {
             FiltersSection(device: widget.device, commands: widget.commands),
             const SizedBox(height: 12),
             GainSection(device: widget.device, commands: widget.commands),
+            const SizedBox(height: 12),
+            LedSection(device: widget.device, commands: widget.commands),
           ],
         ),
       ),
@@ -96,6 +105,47 @@ class GainSection extends StatelessWidget {
       activeOf: (d) => d.activeGain,
       labelOf: (g) => g.label,
       onSelect: cmd.setDacGain,
+    );
+  }
+}
+
+/// Groupbox for toggling the DAC LED indicator.
+class LedSection extends StatelessWidget {
+  final DeviceController? device;
+  final DeviceCommands? commands;
+
+  const LedSection({super.key, this.device, this.commands});
+
+  @override
+  Widget build(BuildContext context) {
+    final home = device == null || commands == null
+        ? HomeScope.of(context)
+        : null;
+    final dev = device ?? home!.device;
+    final cmd = commands ?? home!.deviceCommands;
+    return ListenableBuilder(
+      listenable: dev,
+      builder: (context, _) {
+        final active = dev.activeLed;
+        final busy = dev.dacBusy;
+        return Section(
+          title: 'LED',
+          padding: EdgeInsets.zero,
+          trailing: busy
+              ? const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(strokeWidth: 1.8),
+                )
+              : null,
+          child: SwitchListTile(
+            title: const Text('LED indicator'),
+            subtitle: active == null ? const Text('Status unknown') : null,
+            value: active ?? false,
+            onChanged: busy ? null : cmd.setLedEnabled,
+          ),
+        );
+      },
     );
   }
 }

@@ -36,6 +36,7 @@ const cmdPeqValues = 0x09;
 const cmdTempWrite = 0x0A;
 const cmdVersion = 0x0C;
 const cmdDacFilter = 0x11;
+const cmdLed = 0x18;
 const cmdGainMode = 0x19;
 const defaultDacReconfigSettle = Duration(milliseconds: 700);
 
@@ -89,9 +90,11 @@ enum DacGain {
         _ => null,
       };
     }
+    // Non-Pro HS1 firmware can report High as either 1 or 2 (matching Pro's
+    // high code when initialized from the vendor app).
     return switch (code) {
       0 => low,
-      1 => high,
+      1 || 2 => high,
       _ => null,
     };
   }
@@ -513,6 +516,33 @@ class WalkplayDevice {
       throw StateError(
         'Device did not apply DAC gain ${gain.label} '
         '(read back ${actual?.label ?? 'unknown'})',
+      );
+    }
+  }
+
+  /// Read the hardware LED indicator state (cmd 0x18), or null if unknown.
+  Future<bool?> readLed() async {
+    final resp = await _query([_read, cmdLed, _end], cmdLed, 1.5);
+    if (resp.length <= 3) return null;
+    return switch (resp[3]) {
+      0x00 => false,
+      0x01 => true,
+      _ => null,
+    };
+  }
+
+  /// Switch the LED indicator (cmd 0x18) without altering PEQ, EQ preset,
+  /// volume, filter, or gain, then verify the read-back value.
+  Future<void> writeLed(bool enabled) async {
+    await sendReport([_write, cmdLed, 0x01, enabled ? 0x01 : 0x00]);
+    if (dacReconfigSettle > Duration.zero) {
+      await _sleep(50);
+    }
+    final actual = await readLed();
+    if (actual != enabled) {
+      throw StateError(
+        'Device did not set LED ${enabled ? 'on' : 'off'} '
+        '(read back ${actual == null ? 'unknown' : (actual ? 'on' : 'off')})',
       );
     }
   }

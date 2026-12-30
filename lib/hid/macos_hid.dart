@@ -83,7 +83,8 @@ class MacosHid extends HidBackend {
       );
     }
     final inLen = math.max(_intProperty(dev, 'MaxInputReportSize') ?? 0, 64);
-    final conn = _MacosConnection(dev);
+    final outLen = _intProperty(dev, 'MaxOutputReportSize');
+    final conn = _MacosConnection(dev, outLen);
     await conn.startReader(_readLoop, (dev.address, inLen));
     return conn;
   }
@@ -91,21 +92,23 @@ class MacosHid extends HidBackend {
 
 class _MacosConnection extends IsolateReadConnection {
   final Pointer<Void> _dev;
-  _MacosConnection(this._dev);
+  final int? _outLen;
+  _MacosConnection(this._dev, this._outLen);
 
   @override
   Future<void> write(Uint8List data) async {
     checkAlive();
-    final buf = calloc<Uint8>(data.length);
+    final len = hidWriteLength(data, maxBytes: _outLen);
+    final buf = calloc<Uint8>(len);
     try {
-      buf.asTypedList(data.length).setAll(0, data);
+      buf.asTypedList(len).setRange(0, len, data);
       // Numbered reports are passed with their report id as the first byte.
       final r = _io.deviceSetReport(
         _dev,
         _reportTypeOutput,
         data[0],
         buf,
-        data.length,
+        len,
       );
       if (r != 0) {
         throw StateError(
@@ -169,6 +172,7 @@ void _readLoop(ReaderArgs<(int, int)> msg) {
     nullptr,
   );
   _io.deviceSchedule(dev, loop, mode);
+  port.send(true);
   try {
     while (stop.value == 0) {
       _cf.runLoopRunInMode(mode, 0.1, 0);

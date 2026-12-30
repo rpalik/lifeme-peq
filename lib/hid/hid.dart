@@ -10,6 +10,23 @@ import 'backends_native.dart'
     if (dart.library.js_interop) 'backends_web.dart'
     as backends;
 
+/// Returns how many bytes of [data] to send for a HID report without spilling
+/// a zero-padded 65th byte past a 64-byte endpoint/report descriptor.
+int hidWriteLength(Uint8List data, {int? maxBytes}) {
+  if (maxBytes != null && maxBytes > 0 && data.length > maxBytes) {
+    var canTrim = true;
+    for (var i = maxBytes; i < data.length; i++) {
+      if (data[i] != 0) {
+        canTrim = false;
+        break;
+      }
+    }
+    if (canTrim) return maxBytes;
+  }
+  if (data.length == 65 && data[64] == 0) return 64;
+  return data.length;
+}
+
 class HidDeviceInfo {
   final int vendorId;
   final int productId;

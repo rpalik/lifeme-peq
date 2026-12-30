@@ -34,11 +34,16 @@ abstract class IsolateReadConnection implements HidConnection {
     void Function(ReaderArgs<T>) entry,
     T args,
   ) async {
+    final ready = Completer<void>();
     _messages.listen((m) {
       if (m is TransferableTypedData) {
         _reports.add(m.materialize().asUint8List());
+      } else if (m == true) {
+        if (!ready.isCompleted) ready.complete();
+        return;
       } else {
         _error = m; // an error string, or [error, stack] from onError
+        if (!ready.isCompleted) ready.complete();
       }
       _wake();
     });
@@ -47,6 +52,10 @@ abstract class IsolateReadConnection implements HidConnection {
       (_messages.sendPort, _stop.address, args),
       onExit: _exit.sendPort,
       onError: _messages.sendPort,
+    );
+    await ready.future.timeout(
+      const Duration(milliseconds: 200),
+      onTimeout: () {},
     );
   }
 

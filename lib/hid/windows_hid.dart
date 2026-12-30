@@ -168,6 +168,7 @@ void _readLoop(ReaderArgs<(int, int)> msg) {
   final event = _kernel.createEvent(nullptr, 1, 0, nullptr);
   final status = ov.cast<IntPtr>(); // OVERLAPPED.Internal
   (ov + 24).cast<Pointer<Void>>().value = event; // OVERLAPPED.hEvent
+  port.send(true);
   try {
     while (stop.value == 0) {
       _kernel.resetEvent(event);

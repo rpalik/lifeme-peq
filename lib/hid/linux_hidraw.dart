@@ -131,7 +131,8 @@ class _HidrawConnection implements HidConnection {
   @override
   Future<void> write(Uint8List data) async {
     if (_error != null) throw StateError('HID device is gone: $_error');
-    await _writer.writeFrom(data);
+    final len = hidWriteLength(data);
+    await _writer.writeFrom(data, 0, len);
   }
 
   @override

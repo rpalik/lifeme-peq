@@ -32,10 +32,11 @@ class DeviceController extends ChangeNotifier {
   String pidText = '';
   String volumeText;
 
-  /// Active DAC filter, gain, and EQ preset read from (or written to) the
-  /// device. Null means unknown or a failed read/write, so no mark is shown.
+  /// Active DAC filter, gain, LED state, and EQ preset read from (or written
+  /// to) the device. Null means unknown or a failed read/write.
   DacFilter? activeFilter;
   DacGain? activeGain;
+  bool? activeLed;
   EqPreset? activePreset;
   String? _dacProductName;
   bool dacBusy = false;
@@ -123,6 +124,7 @@ class DeviceController extends ChangeNotifier {
       if (devices.isEmpty) {
         activeFilter = null;
         activeGain = null;
+        activeLed = null;
         activePreset = null;
         _dacProductName = null;
       }
@@ -143,6 +145,7 @@ class DeviceController extends ChangeNotifier {
     if (changed) {
       activeFilter = null;
       activeGain = null;
+      activeLed = null;
       activePreset = null;
       _dacProductName = d.product;
     }
@@ -166,6 +169,8 @@ class DeviceController extends ChangeNotifier {
     bool clearFilter = false,
     DacGain? gain,
     bool clearGain = false,
+    bool? led,
+    bool clearLed = false,
     EqPreset? preset,
     bool clearPreset = false,
     String? productName,
@@ -179,6 +184,11 @@ class DeviceController extends ChangeNotifier {
       activeGain = null;
     } else if (gain != null) {
       activeGain = gain;
+    }
+    if (clearLed) {
+      activeLed = null;
+    } else if (led != null) {
+      activeLed = led;
     }
     if (clearPreset) {
       activePreset = null;

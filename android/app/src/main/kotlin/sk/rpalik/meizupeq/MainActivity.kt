@@ -20,6 +20,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -63,12 +64,14 @@ class MainActivity : FlutterActivity() {
 
         fun startReader() {
             val ep = inEp ?: return
+            val ready = CountDownLatch(1)
             reader = Thread {
                 // One packet per transfer: a transfer that ends on a full
                 // packet would otherwise wait for more data and time out,
                 // losing it. A report longer than a packet arrives in pieces;
                 // the protocol only reads its first packet.
                 val buf = ByteArray(ep.maxPacketSize)
+                ready.countDown()
                 while (running) {
                     val n = connection.bulkTransfer(ep, buf, buf.size, 100)
                     if (n > 0) reports.offer(buf.copyOf(n))
@@ -78,6 +81,7 @@ class MainActivity : FlutterActivity() {
                 name = "usb-hid-reader"
                 start()
             }
+            ready.await(100, TimeUnit.MILLISECONDS)
         }
 
         fun close() {
@@ -97,8 +101,15 @@ class MainActivity : FlutterActivity() {
                 @Suppress("DEPRECATION")
                 intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
             }
-            val name = device?.deviceName ?: return
-            val granted = usbManager.hasPermission(device)
+            val name = device?.deviceName
+            if (name == null) {
+                val extraGranted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                pendingPermissions.values.toList().forEach { list -> list.forEach { it(extraGranted) } }
+                pendingPermissions.clear()
+                return
+            }
+            val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) ||
+                usbManager.hasPermission(device)
             pendingPermissions.remove(name)?.forEach { it(granted) }
         }
     }
@@ -131,15 +142,25 @@ class MainActivity : FlutterActivity() {
             "open" -> open(call.argument<String>("path")!!, result)
             "write" -> background(result) {
                 val conn = connection(call)
-                val data = call.argument<ByteArray>("data")!!
+                val raw = call.argument<ByteArray>("data")!!
+                // Dart pads reportId (1 byte) + reportLength (64 bytes) = 65 bytes,
+                // whereas USB HID interrupt/control transfers expect the 64-byte report
+                // (avoiding a stray 1-byte 0x00 trailing packet on a 64-byte endpoint).
+                val len = if (raw.size == 65 && raw[64] == 0.toByte()) 64 else raw.size
                 val n = if (conn.outEp != null) {
-                    conn.connection.bulkTransfer(conn.outEp, data, data.size, 1000)
+                    val maxLen = conn.outEp.maxPacketSize
+                    val xferLen = if (len > maxLen && (maxLen until len).all { raw[it] == 0.toByte() }) {
+                        maxLen
+                    } else {
+                        len
+                    }
+                    conn.connection.bulkTransfer(conn.outEp, raw, xferLen, 1000)
                 } else {
                     // No interrupt-OUT endpoint: HID SET_REPORT (output) on EP0.
-                    val reportId = data[0].toInt() and 0xFF
+                    val reportId = raw[0].toInt() and 0xFF
                     conn.connection.controlTransfer(
                         0x21, 0x09, (2 shl 8) or reportId, conn.intf.id,
-                        data, data.size, 1000,
+                        raw, len, 1000,
                     )
                 }
                 if (n < 0) throw IllegalStateException("USB write failed")
@@ -243,7 +264,8 @@ class MainActivity : FlutterActivity() {
         val waiting = pendingPermissions.getOrPut(deviceName) { mutableListOf() }
         waiting.add(proceed)
         if (waiting.size == 1) {
-            val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             val intent = Intent(actionUsbPermission).setPackage(packageName)
             usbManager.requestPermission(
                 device, PendingIntent.getBroadcast(this, 0, intent, flags)
@@ -275,6 +297,12 @@ class MainActivity : FlutterActivity() {
 
         val conn = HidConnection(connection, intf, inEp, outEp)
         conn.startReader()
+        // Let Android USB host detach settle and the reader thread enter bulkTransfer
+        // before sending the first HID query (helps on cold first permission grant).
+        try {
+            Thread.sleep(30)
+        } catch (_: InterruptedException) {
+        }
         return synchronized(connections) {
             val handle = nextHandle++
             connections[handle] = conn

@@ -1,6 +1,6 @@
 # MeizuPEQ — Meizu Lifeme Mblu PEQ Controller
 
-A dedicated, fully functional cross-platform application (`v0.2`) for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software.
+A dedicated, fully functional cross-platform application (`v0.2`) for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, LED indicator state, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software.
 
 > **Web App (WebHID):** [**Launch MeizuPEQ Online**](https://rpalik.github.io/lifeme-peq/) *(desktop Chrome, Edge, Opera, Chromium)*  
 > **Desktop & Mobile Downloads:** [**Windows & Android Releases (`v0.2`)**](https://github.com/rpalik/lifeme-peq/releases)
@@ -28,7 +28,7 @@ Forked from and built upon [devilAPI/walkplay-eqloader](https://github.com/devil
 
 ## About
 
-**MeizuPEQ** lets you craft, visualize, and flash parametric EQ curves directly to supported Meizu Lifeme Mblu USB-C DAC dongles from Windows, Android, or Chromium-based browsers (via WebHID). Alongside full PEQ editing and [AutoEq](https://github.com/jaakkopasanen/AutoEq) headphone compensation, it provides isolated switching of hardware EQ presets, DAC reconstruction filters, output gain levels, and synchronized hardware volume control.
+**MeizuPEQ** lets you craft, visualize, and flash parametric EQ curves directly to supported Meizu Lifeme Mblu USB-C DAC dongles from Windows, Android, or Chromium-based browsers (via WebHID). Alongside full PEQ editing and [AutoEq](https://github.com/jaakkopasanen/AutoEq) headphone compensation, it provides isolated switching of hardware EQ presets, DAC reconstruction filters, output gain levels, hardware LED indicator state, and synchronized hardware volume control.
 
 ## Features
 
@@ -38,6 +38,7 @@ Forked from and built upon [devilAPI/walkplay-eqloader](https://github.com/devil
 - **Synchronized Hardware Volume (`0–100`)**: Dedicated **Volume** input (`0–100`, whole integers, safely defaulting to `50`) reads the current DAC volume on EQ pull, persists across sessions in settings, and writes the specified volume cleanly when pushing PEQ without zeroing device output.
 - **Hardware DAC Digital Interpolation Filters**: Switch between `FAST-LL`, `FAST-PC`, `SLOW-LL`, `SLOW-PC`, and `NON OS` on the **Filters & Gain** screen (desktop/web) or the **Device** tab (phone). Active device state is queried on demand and indicated with a checkmark; switching filters never overwrites PEQ or volume.
 - **Hardware Output Gain Control**: Switch DAC output gain (`Low` and `High` on standard models; `Low`, `Medium`, and `High` on `Pro` models) in isolation from EQ and filter settings.
+- **Hardware LED Indicator Toggle**: Turn the DAC status LED on or off in isolation from the **LED** section: The current LED state is loaded when the view is opened and written immediately on change.
 - **AutoEQ Integration**: Fetch headphone/IEM measurements directly from the [AutoEq](https://github.com/jaakkopasanen/AutoEq) online GitHub database or a local folder/file, choose a target curve (flat, Harman, diffuse field, or custom), and either compute a clip-safe PEQ curve locally (up to `Max filters`) or load pre-computed `ParametricEQ.txt` profiles directly.
 - **Flat Reference Visualization**: Toggleable dashed **FLAT** curve on the graph showing the un-equalized reference level adjusted by preamp.
 - **Profile Library & Slot Tracking**: Save named EQ presets locally inside the app, load them in one click (undoable), rename, export, or delete entries, import `.txt` files, and see which library profile was last pushed to your dongle.
@@ -76,10 +77,11 @@ On phones and narrow windows, **Load EQ from Device** and **Push EQ to Device** 
 
 The dashed **FLAT** line on the graph shows the flat un-equalized response relative to preamp: for example, with a `−6 dB` preamp it sits at `+6 dB`. Portions of the curve above this line are louder than bypassed audio. Toggle visibility with **FLAT** in the corner of the graph.
 
-### Hardware Presets, Filters & Gain
+### Hardware Presets, Filters, Gain & LED
 
 - **EQ Presets**: Click any of `FLAT`, `POP`, `ROCK`, `VOICE`, `BASS`, `MOVIE`, `GAME`, or `USER` in the **EQ** box to switch the dongle's active hardware EQ mode immediately. The currently active preset is highlighted in accent blue.
 - **DAC Filters & Gain**: Open **Filters & Gain** from the top bar on desktop/web, or scroll to **Filters** and **Gain** on the **Device** tab on mobile. The active filter (`FAST-LL`, `FAST-PC`, `SLOW-LL`, `SLOW-PC`, `NON OS`) and gain level (`Low` / `Medium` / `High`, depending on model) are fetched from the dongle and marked with a checkmark.
+- **LED Indicator**: Toggle **LED indicator** in the **LED** box directly below **Gain**. Its state is read when the view opens and updates immediately on switch without affecting any other dongle settings.
 
 ### AutoEQ
 

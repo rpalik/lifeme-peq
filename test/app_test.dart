@@ -469,7 +469,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final dongle = FakeHs1Pro(volume: 60, filterCode: 3, gainCode: 1);
+    final dongle = FakeHs1Pro(volume: 60, filterCode: 3, gainCode: 1, ledCode: 0);
     await tester.pumpWidget(EqLoaderApp(backend: dongle));
     await tester.pumpAndSettle();
 
@@ -481,9 +481,10 @@ void main() {
       tester.getCenter(fgBtn).dx,
       lessThan(tester.getCenter(settingsBtn).dx),
     );
-    // Filter & gain are only queried after switching to Filters & Gain.
+    // Filter, gain, & LED are only queried after switching to Filters & Gain.
     expect(dongle.readCommands, isNot(contains(cmdDacFilter)));
     expect(dongle.readCommands, isNot(contains(cmdGainMode)));
+    expect(dongle.readCommands, isNot(contains(cmdLed)));
 
     await tester.tap(fgBtn);
     await tester.pumpAndSettle();
@@ -491,6 +492,15 @@ void main() {
     expect(find.text('Filters & Gain'), findsOneWidget);
     expect(find.text('FILTERS'), findsOneWidget);
     expect(find.text('GAIN'), findsOneWidget);
+    expect(find.text('LED'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('GAIN')).dy,
+      lessThan(tester.getTopLeft(find.text('LED')).dy),
+    );
+    final ledSwitch = find.widgetWithText(SwitchListTile, 'LED indicator');
+    expect(ledSwitch, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(ledSwitch).value, isFalse);
+    expect(find.text('Status unknown'), findsNothing);
     for (final label in ['FAST-LL', 'FAST-PC', 'SLOW-LL', 'SLOW-PC', 'NON OS']) {
       expect(find.text(label), findsOneWidget);
     }
@@ -549,12 +559,30 @@ void main() {
       findsOneWidget,
     );
 
+    // Toggle LED on -> writes immediately without touching PEQ, filter, gain, or volume.
+    await tester.tap(ledSwitch);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(dongle.ledCode, 1);
+    expect(dongle.filterCode, 1);
+    expect(dongle.gainCode, 2);
+    expect(dongle.lastWrittenVolume, isNull);
+    expect(tester.widget<SwitchListTile>(ledSwitch).value, isTrue);
+
     // Failed filter write hides the filter marker cleanly.
     dongle.failFilterWrite = true;
     await tester.tap(find.text('NON OS'));
     await tester.pump(const Duration(milliseconds: 750));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.check), findsOneWidget); // only High remains
+
+    // Failed LED write clears confirmed LED state cleanly.
+    dongle.failLedWrite = true;
+    await tester.tap(ledSwitch);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.text('Status unknown'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(ledSwitch).value, isFalse);
   });
 
   testWidgets('Non-Pro Lifeme device shows 2 gain levels (Low, High)', (
@@ -590,13 +618,14 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final dongle = FakeHs1Pro(filterCode: 3, gainCode: 1);
+    final dongle = FakeHs1Pro(filterCode: 3, gainCode: 1, ledCode: 1);
     await tester.pumpWidget(EqLoaderApp(backend: dongle));
     await tester.pumpAndSettle();
 
-    // Still on EQ tab: filter/gain must not have been queried yet.
+    // Still on EQ tab: filter/gain/LED must not have been queried yet.
     expect(dongle.readCommands, isNot(contains(cmdDacFilter)));
     expect(dongle.readCommands, isNot(contains(cmdGainMode)));
+    expect(dongle.readCommands, isNot(contains(cmdLed)));
 
     await tester.tap(find.text('Device'));
     await tester.pumpAndSettle();
@@ -652,16 +681,137 @@ void main() {
         findsNothing,
       );
     }
-    expect(find.byIcon(Icons.check), findsOneWidget); // FAST-PC stays checked
+
+    // Scroll to LED switch below Gain and toggle it immediately.
+    await tester.scrollUntilVisible(
+      find.text('LED indicator'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('LED'), findsOneWidget);
+    if (find.text('GAIN').evaluate().isNotEmpty) {
+      expect(
+        tester.getTopLeft(find.text('GAIN')).dy,
+        lessThan(tester.getTopLeft(find.text('LED')).dy),
+      );
+    }
+    final ledSwitch = find.widgetWithText(SwitchListTile, 'LED indicator');
+    expect(tester.widget<SwitchListTile>(ledSwitch).value, isTrue);
+
+    await tester.tap(ledSwitch);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(dongle.ledCode, 0);
+    expect(tester.widget<SwitchListTile>(ledSwitch).value, isFalse);
+
     await tester.scrollUntilVisible(
       find.text('FAST-PC'),
       -100,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check), findsOneWidget); // FAST-PC stays checked
     expect(
       find.descendant(
         of: find.widgetWithText(InkWell, 'FAST-PC'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+  }, variant: TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('Phone Device tab retries initial Gain/LED reads and reloads on Refresh', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    // Non-Pro HS1 reporting factory gain code 2 (High), dropping first
+    // Gain and LED read attempts, then succeeding on retry.
+    final dongle = FakeHs1Pro.nonPro(
+      filterCode: 3,
+      gainCode: 2,
+      ledCode: 1,
+      dropFirstGainRead: true,
+      dropFirstLedRead: true,
+    );
+    await tester.pumpWidget(EqLoaderApp(backend: dongle));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Device'));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'SLOW-LL'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'High'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.text('LED indicator'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SwitchListTile>(
+        find.widgetWithText(SwitchListTile, 'LED indicator'),
+      ).value,
+      isTrue,
+    );
+
+    // External device state change + Refresh List reloads Filter/Gain/LED.
+    dongle.filterCode = 1;
+    dongle.gainCode = 0;
+    dongle.ledCode = 0;
+    await tester.scrollUntilVisible(
+      find.text('Refresh List'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh List'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('LED indicator'),
+      -100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SwitchListTile>(
+        find.widgetWithText(SwitchListTile, 'LED indicator'),
+      ).value,
+      isFalse,
+    );
+    await tester.scrollUntilVisible(
+      find.text('FAST-LL'),
+      -100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'FAST-LL'),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'Low'),
         matching: find.byIcon(Icons.check),
       ),
       findsOneWidget,
@@ -918,10 +1068,14 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
   int volume;
   int filterCode;
   int gainCode;
+  int ledCode;
   int presetTag;
   late List<List<int>> bandPackets;
   bool failFilterWrite = false;
   bool failGainWrite = false;
+  bool failLedWrite = false;
+  bool dropFirstGainRead;
+  bool dropFirstLedRead;
   int? lastWrittenVolume;
   final List<int> readCommands = [];
   final List<int> writeCommands = [];
@@ -931,6 +1085,9 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
     this.volume = 50,
     this.filterCode = 3,
     this.gainCode = 1,
+    this.ledCode = 0,
+    this.dropFirstGainRead = false,
+    this.dropFirstLedRead = false,
     EqPreset? preset,
     int? presetTag,
     this.deviceInfo = info,
@@ -942,6 +1099,9 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
     this.volume = 50,
     this.filterCode = 3,
     this.gainCode = 0,
+    this.ledCode = 1,
+    this.dropFirstGainRead = false,
+    this.dropFirstLedRead = false,
     EqPreset? preset,
   }) : deviceInfo = nonProInfo,
        presetTag = preset?.tag ?? 20 {
@@ -986,6 +1146,8 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
         lastWrittenVolume = volume;
       } else if (cmd == cmdDacFilter && !failFilterWrite) {
         filterCode = data[4];
+      } else if (cmd == cmdLed && !failLedWrite) {
+        ledCode = data[4];
       } else if (cmd == cmdGainMode && !failGainWrite) {
         gainCode = data[4];
       }
@@ -1021,7 +1183,18 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
       case cmdDacFilter:
         reply[3] = 0x00;
         reply[4] = filterCode;
+      case cmdLed:
+        if (dropFirstLedRead) {
+          dropFirstLedRead = false;
+          throw StateError('transient first LED read failure');
+        }
+        reply[3] = 0x00;
+        reply[4] = ledCode;
       case cmdGainMode:
+        if (dropFirstGainRead) {
+          dropFirstGainRead = false;
+          throw StateError('transient first gain read failure');
+        }
         reply[3] = 0x00;
         reply[4] = gainCode;
     }

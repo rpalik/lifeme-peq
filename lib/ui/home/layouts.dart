@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../commands/device_commands.dart';
 import '../settings/settings_page.dart';
 import '../theme.dart';
 import '../widgets/section.dart';
@@ -74,6 +75,7 @@ class PhoneLayout extends StatefulWidget {
 
 class _PhoneLayoutState extends State<PhoneLayout> {
   int _tab = 0;
+  DeviceCommands? _commands;
 
   static const _tabs = [
     (Icons.tune, 'EQ'),
@@ -86,6 +88,18 @@ class _PhoneLayoutState extends State<PhoneLayout> {
   static const _deviceTab = 1;
   static const _settingsTab = 3;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _commands = HomeScope.of(context).deviceCommands;
+  }
+
+  @override
+  void dispose() {
+    _commands?.setDacControlsVisible(false);
+    super.dispose();
+  }
+
   /// Settings has nothing to do with the curve, so it gets the whole screen.
   bool get _showGraph => _tab != _settingsTab;
 
@@ -93,6 +107,8 @@ class _PhoneLayoutState extends State<PhoneLayout> {
     if (_tab == i) return;
     setState(() => _tab = i);
     final commands = HomeScope.of(context).deviceCommands;
+    _commands = commands;
+    commands.setDacControlsVisible(i == _deviceTab);
     if (i == _eqTab) {
       commands.loadActivePreset();
     } else if (i == _deviceTab) {
@@ -138,6 +154,8 @@ class _PhoneLayoutState extends State<PhoneLayout> {
           const FiltersSection(),
           _gap,
           const GainSection(),
+          _gap,
+          const LedSection(),
           _gap,
           const DevicePanel(),
         ],
