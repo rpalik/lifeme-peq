@@ -5,6 +5,10 @@
 library;
 
 const filterTypes = ['PK', 'LSQ', 'HSQ', 'LP', 'HP'];
+const minBandGainDb = -12.0;
+const maxBandGainDb = 12.0;
+
+double clampBandGain(double gain) => gain.clamp(minBandGainDb, maxBandGainDb);
 
 class Band {
   String type;

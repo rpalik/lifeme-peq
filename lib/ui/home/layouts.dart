@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../commands/device_commands.dart';
@@ -76,6 +77,7 @@ class PhoneLayout extends StatefulWidget {
 class _PhoneLayoutState extends State<PhoneLayout> {
   int _tab = 0;
   DeviceCommands? _commands;
+  bool _didCheckResizeSync = false;
 
   static const _tabs = [
     (Icons.tune, 'EQ'),
@@ -88,15 +90,30 @@ class _PhoneLayoutState extends State<PhoneLayout> {
   static const _deviceTab = 1;
   static const _settingsTab = 3;
 
+  bool get _isAndroid =>
+      !kIsWeb && Theme.of(context).platform == TargetPlatform.android;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _commands = HomeScope.of(context).deviceCommands;
+    final commands = HomeScope.of(context).deviceCommands;
+    _commands = commands;
+    final android = _isAndroid;
+    commands.setSyncVolumeOnEq(android);
+    if (!_didCheckResizeSync) {
+      _didCheckResizeSync = true;
+      if (android && _tab == _eqTab && commands.device.loaded) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _tab == _eqTab) commands.loadVolume();
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
     _commands?.setDacControlsVisible(false);
+    _commands?.setSyncVolumeOnEq(false);
     super.dispose();
   }
 
@@ -111,6 +128,9 @@ class _PhoneLayoutState extends State<PhoneLayout> {
     commands.setDacControlsVisible(i == _deviceTab);
     if (i == _eqTab) {
       commands.loadActivePreset();
+      if (commands.syncVolumeOnEq) {
+        commands.loadVolume();
+      }
     } else if (i == _deviceTab) {
       commands.loadFilterAndGain();
       commands.loadActivePreset();
@@ -130,20 +150,23 @@ class _PhoneLayoutState extends State<PhoneLayout> {
       key: PageStorageKey(_tab),
       padding: const EdgeInsets.all(8),
       children: switch (_tab) {
-        0 => const [
-          BandListPanel(rows: 3.5, headerActions: true),
+        0 => [
+          const BandListPanel(rows: 3.5, headerActions: true),
           _gap,
-          BandEditorPanel(),
+          const BandEditorPanel(),
           _gap,
-          Section(
-            title: 'Volume',
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: VolumeField(),
+          if (_isAndroid)
+            const VolumeSliderPanel()
+          else
+            const Section(
+              title: 'Volume',
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: VolumeField(),
+              ),
             ),
-          ),
           _gap,
-          EqPresetsPanel(),
+          const EqPresetsPanel(),
         ],
         1 => [
           ButtonGrid(

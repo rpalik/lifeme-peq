@@ -41,6 +41,7 @@ class DeviceController extends ChangeNotifier {
   String? _dacProductName;
   bool dacBusy = false;
   bool eqBusy = false;
+  bool volumeBusy = false;
   final Map<String, List<Band>> _cachedUserBands = {};
   Future<void> _pendingOp = Future.value();
 
@@ -161,6 +162,12 @@ class DeviceController extends ChangeNotifier {
   void setEqBusy(bool busy) {
     if (eqBusy == busy) return;
     eqBusy = busy;
+    notifyListeners();
+  }
+
+  void setVolumeBusy(bool busy) {
+    if (volumeBusy == busy) return;
+    volumeBusy = busy;
     notifyListeners();
   }
 

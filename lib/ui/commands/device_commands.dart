@@ -17,6 +17,9 @@ class DeviceCommands {
   final DeviceController device;
   final ProfileLibrary library;
   bool _dacControlsVisible = false;
+  bool _syncVolumeOnEq = false;
+  bool _volumeWriteRunning = false;
+  int? _queuedVolume;
 
   DeviceCommands(this.host, this.device, this.library);
 
@@ -26,6 +29,12 @@ class DeviceCommands {
     _dacControlsVisible = visible;
   }
 
+  bool get syncVolumeOnEq => _syncVolumeOnEq;
+
+  void setSyncVolumeOnEq(bool sync) {
+    _syncVolumeOnEq = sync;
+  }
+
   Future<void> refresh() async {
     await host.runTask(device.refresh);
     if (device.devices.isNotEmpty) {
@@ -33,6 +42,9 @@ class DeviceCommands {
         await loadFilterAndGain();
       }
       await loadActivePreset();
+      if (_syncVolumeOnEq) {
+        await loadVolume();
+      }
     }
   }
 
@@ -42,6 +54,9 @@ class DeviceCommands {
       await loadFilterAndGain();
     }
     await loadActivePreset();
+    if (_syncVolumeOnEq) {
+      await loadVolume();
+    }
   }
 
   Future<void> connect() async {
@@ -278,6 +293,71 @@ class DeviceCommands {
       }
     } finally {
       device.setEqBusy(false);
+    }
+  }
+
+  /// Read the DAC's hardware volume (0..100) silently for slider sync.
+  Future<void> loadVolume() async {
+    if (_volumeWriteRunning || _queuedVolume != null) return;
+    try {
+      final read = await device.withDevice((dev, info) async {
+        if (!isLifemeDevice(
+          productId: info.productId,
+          productName: info.product,
+        )) {
+          return null;
+        }
+        final vol = await dev.readVolume();
+        return (volume: sanitizeVolume(vol), product: info.product);
+      });
+      if (read == null || _volumeWriteRunning || _queuedVolume != null) return;
+      _log('Hardware volume: ${read.volume}');
+      device.setText(volume: '${read.volume}');
+      device.updateDacState(productName: read.product);
+    } catch (e) {
+      _log('Could not read hardware volume: ${errorText(e)}');
+    }
+  }
+
+  /// Write hardware volume (0..100) to the DAC in isolation from PEQ, EQ
+  /// preset, filter, gain, and LED. Coalesces rapid +/- adjustments so the
+  /// latest value is always committed.
+  Future<void> setVolume(int target) async {
+    final safe = sanitizeVolume(target);
+    device.setText(volume: '$safe');
+    _queuedVolume = safe;
+    if (_volumeWriteRunning) return;
+    _volumeWriteRunning = true;
+    device.setVolumeBusy(true);
+    try {
+      while (_queuedVolume != null) {
+        final next = _queuedVolume!;
+        _queuedVolume = null;
+        final product = await device.withDevice((dev, info) async {
+          if (!isLifemeDevice(
+            productId: info.productId,
+            productName: info.product,
+          )) {
+            throw StateError('Device does not support hardware volume writes.');
+          }
+          await dev.writeVolume(next);
+          return info.product;
+        });
+        _log('Hardware volume set to $next');
+        device.updateDacState(productName: product);
+      }
+    } catch (e) {
+      _queuedVolume = null;
+      final text = errorText(e);
+      _log('ERROR: $text');
+      if (host.context.mounted) {
+        ScaffoldMessenger.of(
+          host.context,
+        ).showSnackBar(SnackBar(content: Text(text)));
+      }
+    } finally {
+      _volumeWriteRunning = false;
+      device.setVolumeBusy(false);
     }
   }
 

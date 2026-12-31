@@ -81,6 +81,9 @@ class _BandEditorPanelState extends State<BandEditorPanel> {
     }
     var value = parseDoubleText(text);
     if (value == null || (field != 'gain' && value <= 0)) return;
+    if (field == 'gain') {
+      value = clampBandGain(value);
+    }
     if (field == 'q' && _bw) {
       value = bwToQ(value);
       if (value == null) return;
@@ -124,8 +127,11 @@ class _BandEditorPanelState extends State<BandEditorPanel> {
                 enabled: enabled,
                 step: 0.1,
                 decimals: 1,
-                min: -30,
-                max: 30,
+                min: minBandGainDb,
+                max: maxBandGainDb,
+                inputFormatters: const [
+                  DoubleRangeFormatter(minBandGainDb, maxBandGainDb),
+                ],
                 onChanged: (t) => _apply('gain', t),
               ),
               NumberField(

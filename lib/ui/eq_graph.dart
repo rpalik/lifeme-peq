@@ -11,7 +11,7 @@ import '../state/eq_model.dart';
 import '../state/settings.dart';
 import 'theme.dart';
 
-const graphGainLimit = 15.0; // dB; graph y-range and drag clamp
+const graphGainLimit = maxBandGainDb; // dB; graph y-range (-12..+12) and drag clamp
 const _fMin = 20.0, _fMax = 20000.0;
 
 /// Maps between plot coordinates and (freq, gain) for one widget size.
@@ -62,6 +62,11 @@ class EqGraph extends StatefulWidget {
     required this.settings,
     required this.onDeleteRequest,
   });
+
+  @visibleForTesting
+  static List<({double freq, String text, Rect bounds})> debugFreqLabelsForTest(
+    Size size,
+  ) => _GridPainter.debugFreqLabels(size);
 
   @override
   State<EqGraph> createState() => _EqGraphState();
@@ -239,12 +244,22 @@ class _GridPainter extends CustomPainter {
   _GridPainter(this.axes);
 
   static const _majorFreqs = [20.0, 100.0, 1000.0, 10000.0, 20000.0];
-  static final _freqLabels = [
+  static const _narrowPlotWidth = 460.0;
+  static final _wideFreqLabels = [
     for (final f in _majorFreqs)
       _label(f >= 1000 ? '${f ~/ 1000} kHz' : '${f.toInt()} Hz'),
   ];
+  static final _narrowFreqLabels = [
+    for (final f in _majorFreqs)
+      _label(
+        f == _fMin
+            ? '20 Hz'
+            : (f >= 1000 ? '${f ~/ 1000}k' : '${f.toInt()}'),
+        size: 9,
+      ),
+  ];
   static final _gainLabels = {
-    for (var g = -graphGainLimit; g <= graphGainLimit; g += 5)
+    for (var g = -graphGainLimit; g <= graphGainLimit; g += 4)
       g: _label(g.toInt().toString()),
   };
   static final _title = _label('EQ RESPONSE', bold: true, size: 11);
@@ -262,10 +277,62 @@ class _GridPainter extends CustomPainter {
     ..color = Palette.muted.withValues(alpha: 0.6)
     ..strokeWidth = 0.8;
 
+  static List<({double freq, String text, TextPainter painter, Offset pos, Alignment align, Rect bounds})>
+  layoutFreqLabels(_Axes axes) {
+    final plot = axes.plot;
+    final narrow = plot.width < _narrowPlotWidth;
+    final labels = narrow ? _narrowFreqLabels : _wideFreqLabels;
+    final maxTp = labels.last;
+    final maxRightReserve = axes.x(_fMax) - maxTp.width - 4;
+    var lastRight = double.negativeInfinity;
+    final placed =
+        <({double freq, String text, TextPainter painter, Offset pos, Alignment align, Rect bounds})>[];
+    for (var i = 0; i < _majorFreqs.length; i++) {
+      final f = _majorFreqs[i];
+      final x = axes.x(f);
+      final tp = labels[i];
+      final align = f == _fMin
+          ? Alignment.topLeft
+          : (f == _fMax ? Alignment.topRight : Alignment.topCenter);
+      final left = x - tp.width * (align.x + 1) / 2;
+      final right = left + tp.width;
+      if (f != _fMin &&
+          f != _fMax &&
+          (left < lastRight + 4 || right > maxRightReserve)) {
+        continue;
+      }
+      final pos = Offset(x, plot.bottom + 4);
+      final bounds = Rect.fromLTWH(left, pos.dy, tp.width, tp.height);
+      placed.add((
+        freq: f,
+        text: tp.plainText,
+        painter: tp,
+        pos: pos,
+        align: align,
+        bounds: bounds,
+      ));
+      lastRight = right;
+    }
+    return placed;
+  }
+
+  /// Compute placed X-axis frequency labels for a widget [size] (for tests).
+  @visibleForTesting
+  static List<({double freq, String text, Rect bounds})> debugFreqLabels(
+    Size size,
+  ) => [
+    for (final entry in layoutFreqLabels(_Axes(size)))
+      (freq: entry.freq, text: entry.text, bounds: entry.bounds),
+  ];
+
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.save();
     canvas.drawRect(Offset.zero & size, _bg);
-    if (axes.isEmpty) return;
+    if (axes.isEmpty) {
+      canvas.restore();
+      return;
+    }
     final plot = axes.plot;
     canvas.drawRect(plot, _panel);
 
@@ -277,19 +344,14 @@ class _GridPainter extends CustomPainter {
         canvas.drawLine(Offset(x, plot.top), Offset(x, plot.bottom), _minor);
       }
     }
-    for (var i = 0; i < _majorFreqs.length; i++) {
-      final f = _majorFreqs[i];
+    for (final f in _majorFreqs) {
       final x = axes.x(f);
       canvas.drawLine(Offset(x, plot.top), Offset(x, plot.bottom), _major);
-      _paintLabel(
-        canvas,
-        _freqLabels[i],
-        Offset(x, plot.bottom + 4),
-        f == _fMin
-            ? Alignment.topLeft
-            : (f == _fMax ? Alignment.topRight : Alignment.topCenter),
-      );
     }
+    for (final entry in layoutFreqLabels(axes)) {
+      _paintLabel(canvas, entry.painter, entry.pos, entry.align);
+    }
+    canvas.restore();
     for (final MapEntry(key: g, value: tp) in _gainLabels.entries) {
       final y = axes.y(g);
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), _major);

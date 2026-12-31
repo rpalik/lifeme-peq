@@ -32,6 +32,7 @@ class NumberField extends StatelessWidget {
   final double step, min, max;
   final int decimals;
   final ValueChanged<String> onChanged;
+  final List<TextInputFormatter>? inputFormatters;
 
   const NumberField({
     super.key,
@@ -43,6 +44,7 @@ class NumberField extends StatelessWidget {
     required this.min,
     required this.max,
     required this.onChanged,
+    this.inputFormatters,
   });
 
   void _step(int dir) {
@@ -65,6 +67,7 @@ class NumberField extends StatelessWidget {
               decimal: true,
               signed: true,
             ),
+            inputFormatters: inputFormatters,
             onChanged: onChanged,
           ),
         ),
@@ -105,6 +108,41 @@ class _StepButton extends StatelessWidget {
       ),
     ),
   );
+}
+
+class DoubleRangeFormatter extends TextInputFormatter {
+  final double min;
+  final double max;
+  const DoubleRangeFormatter(this.min, this.max);
+
+  static final _partial = RegExp(r'^[-+]?(\d+([.,]\d*)?|[.,]\d*)?$');
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final text = newValue.text.trim();
+    if (text.isEmpty) return newValue;
+    if (!_partial.hasMatch(text)) return oldValue;
+    if (text == '-' ||
+        text == '+' ||
+        text == '.' ||
+        text == ',' ||
+        text == '-.' ||
+        text == '-,' ||
+        text == '+.' ||
+        text == '+,') {
+      if (text.startsWith('-') && min >= 0) return oldValue;
+      if (text.startsWith('+') && max <= 0) return oldValue;
+      return newValue;
+    }
+    final normalized = text.replaceAll(',', '.');
+    final parsed = double.tryParse(normalized);
+    if (parsed == null || !parsed.isFinite) return oldValue;
+    if (parsed < min || parsed > max) return oldValue;
+    return newValue;
+  }
 }
 
 class IntRangeFormatter extends TextInputFormatter {

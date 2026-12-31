@@ -11,6 +11,7 @@ import 'package:meizupeq/state/store.dart';
 import 'package:meizupeq/ui/eq_graph.dart';
 import 'package:meizupeq/ui/settings/settings_page.dart';
 import 'package:meizupeq/ui/theme.dart';
+import 'package:meizupeq/ui/widgets/fields.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -141,6 +142,105 @@ void main() {
     expect(find.textContaining('1: 1000.0 Hz  0.0 dB'), findsOneWidget);
   });
 
+  testWidgets('Gain input is restricted to -12..+12 dB and mobile graph avoids 10k/20k overlap', (
+    tester,
+  ) async {
+    // 1. Mobile portrait & landscape graph frequency labels must not overlap.
+    for (final graphSize in [
+      const Size(344, 240), // ~360dp phone portrait graph
+      const Size(374, 280), // ~390dp phone portrait graph
+      const Size(448, 374), // ~844dp phone landscape graph
+    ]) {
+      final placed = EqGraph.debugFreqLabelsForTest(graphSize);
+      expect(placed.length, inInclusiveRange(4, 5));
+      expect(placed.first.freq, 20.0);
+      expect(placed.last.freq, 20000.0);
+      expect(placed.last.text, '20k');
+      for (var i = 1; i < placed.length; i++) {
+        expect(
+          placed[i - 1].bounds.right + 4,
+          lessThanOrEqualTo(placed[i].bounds.left),
+          reason: 'Overlap between ${placed[i - 1].text} and ${placed[i].text} at $graphSize',
+        );
+      }
+    }
+
+    // 2. BandEditorPanel enforces -12..+12 dB on typing and steppers, and tap on graph adds band accurately.
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(EqLoaderApp(backend: FakeNoDevice()));
+    await tester.pumpAndSettle();
+
+    await revealText(tester, 'Gain (dB)');
+    final gainNumberField = find.widgetWithText(NumberField, 'Gain (dB)');
+    final gainField = find.descendant(
+      of: gainNumberField,
+      matching: find.byType(TextField),
+    );
+    await tester.ensureVisible(gainField);
+    await tester.pumpAndSettle();
+    expect(gainField, findsOneWidget);
+
+    await tester.tap(gainField);
+    await tester.pump();
+    for (final invalid in ['15', '12.1', '-13', '-12.1']) {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: invalid,
+          selection: TextSelection.collapsed(offset: invalid.length),
+        ),
+      );
+      await tester.pump();
+      expect(tester.widget<TextField>(gainField).controller!.text, '0.0', reason: invalid);
+    }
+
+    await tester.enterText(gainField, '-12.0');
+    await tester.pump();
+    expect(tester.widget<TextField>(gainField).controller!.text, '-12.0');
+
+    // Stepping down past -12 stays clamped at -12.0.
+    await tester.tap(
+      find.descendant(
+        of: gainNumberField,
+        matching: find.byIcon(Icons.remove),
+      ),
+    );
+    await tester.pump();
+    expect(tester.widget<TextField>(gainField).controller!.text, '-12.0');
+
+    await tester.enterText(gainField, '12.0');
+    await tester.pump();
+    expect(tester.widget<TextField>(gainField).controller!.text, '12.0');
+    await tester.tap(
+      find.descendant(
+        of: gainNumberField,
+        matching: find.byIcon(Icons.add),
+      ),
+    );
+    await tester.pump();
+    expect(tester.widget<TextField>(gainField).controller!.text, '12.0');
+
+    // Tapping empty graph spot at (1000 Hz, +6 dB) with new -12..+12 axes places band near +6 dB.
+    final r = tester.getRect(find.byType(EqGraph));
+    final plotLeft = r.left + 36, plotWidth = r.width - 44;
+    final plotTop = r.top + 24, plotHeight = r.height - 44;
+    final tapAt6Db = Offset(
+      plotLeft + plotWidth * (math.log(1000 / 20) / math.log(1000)),
+      plotTop + plotHeight * 0.25, // 6 dB on -12..+12 scale
+    );
+    await tester.tapAt(tapAt6Db);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('1000.0 Hz  6.0 dB'),
+      -150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('1000.0 Hz  12.0 dB'), findsOneWidget);
+    expect(find.textContaining('1000.0 Hz  6.0 dB'), findsOneWidget);
+  }, variant: TargetPlatformVariant({TargetPlatform.android}));
+
   testWidgets('saves to the library, marks and reloads the profile', (
     tester,
   ) async {
@@ -214,7 +314,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Source code on GitHub'), findsOneWidget);
     expect(find.text('Web app'), findsNothing);
-    expect(find.text('0.2'), findsOneWidget); // default APP_VERSION in tests
+    expect(find.text('0.3'), findsOneWidget); // default APP_VERSION in tests
     expect(tester.takeException(), isNull);
 
     await tester.pageBack();
@@ -320,24 +420,97 @@ void main() {
     expect(Settings(store).volume, 89);
   });
 
-  testWidgets('Volume field appears on phone layout (Android)', (tester) async {
+  testWidgets('Android EQ tab uses 0-100 Volume slider with +/- steps, release write, and sync', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
     final store = MemoryStore();
+    final dongle = FakeHs1Pro(
+      volume: 74,
+      filterCode: 3,
+      gainCode: 1,
+      ledCode: 0,
+      preset: EqPreset.pop,
+    );
     await tester.pumpWidget(
-      EqLoaderApp(store: store, backend: FakeNoDevice()),
+      EqLoaderApp(store: store, backend: dongle),
     );
     await tester.pumpAndSettle();
 
-    await revealText(tester, 'Volume');
-    await tester.ensureVisible(find.text('Volume'));
+    await revealText(tester, 'VOLUME');
+    await tester.ensureVisible(find.text('VOLUME'));
     await tester.pumpAndSettle();
 
-    final volumeField = find.widgetWithText(TextField, 'Volume');
-    expect(volumeField, findsOneWidget);
-    expect(tester.widget<TextField>(volumeField).controller!.text, '50');
+    expect(find.widgetWithText(TextField, 'Volume'), findsNothing);
+    final sliderFinder = find.byType(Slider);
+    expect(sliderFinder, findsOneWidget);
+    final initialSlider = tester.widget<Slider>(sliderFinder);
+    expect(initialSlider.min, 0);
+    expect(initialSlider.max, 100);
+    expect(initialSlider.divisions, 100);
+    expect(initialSlider.value, 74);
+    expect(find.text('74'), findsOneWidget);
+    expect(tester.getSize(sliderFinder).width, greaterThan(180));
+
+    // Stepping with + and - updates immediately and writes only volume.
+    dongle.writeCommands.clear();
+    await tester.tap(find.byTooltip('Increase volume'));
+    await tester.pumpAndSettle();
+    expect(find.text('75'), findsOneWidget);
+    expect(dongle.volume, 75);
+    expect(dongle.presetTag, EqPreset.pop.tag);
+    expect(dongle.filterCode, 3);
+    expect(dongle.gainCode, 1);
+    expect(dongle.ledCode, 0);
+    expect(dongle.writeCommands, [cmdGlobalGain, cmdCommit]);
+
+    await tester.tap(find.byTooltip('Decrease volume'));
+    await tester.pumpAndSettle();
+    expect(find.text('74'), findsOneWidget);
+    expect(dongle.volume, 74);
+
+    // Dragging updates display live, writing to DAC only when finger lifts.
+    dongle.writeCommands.clear();
+    dongle.lastWrittenVolume = null;
+    final sliderBox = tester.getRect(sliderFinder);
+    final thumbX = sliderBox.left + (sliderBox.width - 32) * 0.74 + 16;
+    final gesture = await tester.startGesture(Offset(thumbX, sliderBox.center.dy));
+    await gesture.moveBy(const Offset(-50, 0));
+    await tester.pump();
+    final midValue = tester.widget<Slider>(sliderFinder).value.round();
+    expect(midValue, lessThan(74));
+    expect(find.text('$midValue'), findsOneWidget);
+    expect(dongle.lastWrittenVolume, isNull);
+    expect(dongle.writeCommands, isEmpty);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(dongle.lastWrittenVolume, midValue);
+    expect(dongle.volume, midValue);
+    expect(dongle.writeCommands, [cmdGlobalGain, cmdCommit]);
+
+    // Switching away and back to EQ tab refreshes volume from the DAC.
+    await tester.tap(find.text('Device'));
+    await tester.pumpAndSettle();
+    dongle.volume = 42;
+    await tester.tap(find.text('EQ').last);
+    await tester.pumpAndSettle();
+    await revealText(tester, 'VOLUME');
+    expect(tester.widget<Slider>(sliderFinder).value, 42);
+    expect(find.text('42'), findsOneWidget);
+
+    // Load EQ from Device also refreshes slider volume.
+    dongle.volume = 88;
+    await tester.tap(find.byTooltip('Load EQ from Device'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Yes'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(sliderFinder).value, 88);
+    expect(find.text('88'), findsOneWidget);
   }, variant: TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets('Open when device is plugged in is Android-only, defaults off, and persists', (

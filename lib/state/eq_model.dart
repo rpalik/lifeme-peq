@@ -140,7 +140,7 @@ class EqModel extends ChangeNotifier {
         case 'freq':
           f.freq = value as double;
         case 'gain':
-          f.gain = value as double;
+          f.gain = clampBandGain(value as double);
         case 'q':
           f.q = value as double;
       }
@@ -165,7 +165,10 @@ class EqModel extends ChangeNotifier {
   }) {
     _record();
     filters = clean
-        ? activeFilters(newFilters)
+        ? [
+            for (final f in activeFilters(newFilters))
+              f..gain = clampBandGain(f.gain),
+          ]
         : [for (final f in newFilters) f.copy()];
     preamp = fmtG(newPreamp);
     _selectOnly(0);
@@ -174,7 +177,9 @@ class EqModel extends ChangeNotifier {
 
   void addBand([Band? band]) {
     _record();
-    filters.add(band ?? newBand());
+    final added = (band ?? newBand()).copy();
+    added.gain = clampBandGain(added.gain);
+    filters.add(added);
     _selectOnly(filters.length - 1);
     notifyListeners();
   }
@@ -217,7 +222,12 @@ class EqModel extends ChangeNotifier {
     _record();
     _dragRecorded = true;
     filters.add(
-      Band(type: 'PK', freq: roundTo(freq, 1), gain: roundTo(gain, 1), q: 1),
+      Band(
+        type: 'PK',
+        freq: roundTo(freq, 1),
+        gain: clampBandGain(roundTo(gain, 1)),
+        q: 1,
+      ),
     );
     _selectOnly(filters.length - 1);
     notifyListeners();
@@ -241,7 +251,7 @@ class EqModel extends ChangeNotifier {
     }
     filters[index]
       ..freq = roundTo(freq, 1)
-      ..gain = roundTo(gain, 1)
+      ..gain = clampBandGain(roundTo(gain, 1))
       ..disabled = null;
     _graphTick.tick();
     _uiThrottle ??= Timer(const Duration(milliseconds: 100), _flushDrag);

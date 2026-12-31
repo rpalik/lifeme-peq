@@ -446,6 +446,7 @@ class WalkplayDevice {
   /// verify the device accepted it, retrying if it was busy flashing.
   Future<void> writeVolume(int volume) async {
     final safe = sanitizeVolume(volume);
+    final settle = dacReconfigSettle > Duration.zero;
     for (var attempt = 0; attempt < 4; attempt++) {
       await sendReport([
         _write,
@@ -454,15 +455,15 @@ class WalkplayDevice {
         safe & 0xFF,
         (safe >> 8) & 0xFF,
       ]);
-      await _sleep(20);
+      if (settle) await _sleep(20);
       await sendReport([_write, cmdCommit, _end]);
-      await _sleep(50);
+      if (settle) await _sleep(50);
       try {
         if (await readVolume() == safe) return;
       } on TimeoutException {
         // Retry if the device was still busy committing flash.
       }
-      await _sleep(80);
+      if (settle) await _sleep(80);
     }
     throw TimeoutException('Device did not apply volume $safe');
   }

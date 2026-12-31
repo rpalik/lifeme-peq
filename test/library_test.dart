@@ -533,6 +533,53 @@ void main() {
       expect(hidWriteLength(full), 65);
       expect(hidWriteLength(full, maxBytes: 64), 65);
     });
+
+    test('standalone writeVolume updates cmdGlobalGain without altering EQ, filter, gain, or LED', () async {
+      final conn = _RecordingConnection(
+        volumeByte: 50,
+        filterCode: 3,
+        gainCode: 1,
+        ledByte: 1,
+        presetTag: EqPreset.pop.tag,
+      );
+      final dev = WalkplayDevice(
+        conn,
+        (_) {},
+        productId: meizuHs1ProProductId,
+        dacReconfigSettle: Duration.zero,
+      );
+
+      expect(await dev.readVolume(), 50);
+      await dev.writeVolume(73);
+      expect(conn.volumeByte, 73);
+      expect(await dev.readVolume(), 73);
+      final writeCmds = [for (final p in conn.written) if (p[1] == 0x01) p[2]];
+      expect(writeCmds, [cmdGlobalGain, cmdCommit]);
+      expect(conn.filterCode, 3);
+      expect(conn.gainCode, 1);
+      expect(conn.ledByte, 1);
+      expect(conn.presetTag, EqPreset.pop.tag);
+    });
+  });
+
+  test('band gains clamp cleanly to -12..+12 dB and graph bounds match', () {
+    expect(graphGainLimit, 12.0);
+    expect(minBandGainDb, -12.0);
+    expect(maxBandGainDb, 12.0);
+    expect(clampBandGain(15.0), 12.0);
+    expect(clampBandGain(-20.0), -12.0);
+
+    final m = EqModel();
+    m.applyField('gain', 18.0);
+    expect(m.filters[0].gain, 12.0);
+    m.applyField('gain', -25.0);
+    expect(m.filters[0].gain, -12.0);
+    m.dragTo(0, 1000, 14.5);
+    expect(m.filters[0].gain, 12.0);
+    m.beginDragNew(500, -16.2);
+    expect(m.filters.last.gain, -12.0);
+    m.addBand(Band(type: 'PK', freq: 2000, gain: 13.4, q: 1));
+    expect(m.filters.last.gain, 12.0);
   });
 }
 

@@ -1,9 +1,9 @@
 # MeizuPEQ — Meizu Lifeme Mblu PEQ Controller
 
-A dedicated, fully functional cross-platform application (`v0.2`) for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, LED indicator state, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software.
+A dedicated, fully functional cross-platform application (`v0.3`) for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, LED indicator state, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software.
 
 > **Web App (WebHID):** [**Launch MeizuPEQ Online**](https://rpalik.github.io/lifeme-peq/) *(desktop Chrome, Edge, Opera, Chromium)*  
-> **Desktop & Mobile Downloads:** [**Windows & Android Releases (`v0.2`)**](https://github.com/rpalik/lifeme-peq/releases)
+> **Desktop & Mobile Downloads:** [**Windows & Android Releases (`v0.3`)**](https://github.com/rpalik/lifeme-peq/releases)
 
 ## Known Devices
 
@@ -32,10 +32,10 @@ Forked from and built upon [devilAPI/walkplay-eqloader](https://github.com/devil
 
 ## Features
 
-- **Interactive Visual Parametric EQ Editor**: Click or tap directly on the frequency-response graph to add bands, drag handles to tune frequency and gain in real time, and right-click (mouse) or long-press (touch) a handle to remove it. Fine-tune exact numeric values in the **Selected Filter** panel, or select multiple bands (`Ctrl`/`Shift`-click on desktop, long-press on touch) to edit several filters at once.
+- **Interactive Visual Parametric EQ Editor**: Click or tap directly on the frequency-response graph (`−12 to +12 dB`, `20 Hz–20 kHz`) to add bands, drag handles to tune frequency and gain in real time, and right-click (mouse) or long-press (touch) a handle to remove it. Fine-tune exact numeric values in **Selected Filter** (with band gain clamped to `−12.0 to +12.0 dB`), or select multiple bands (`Ctrl`/`Shift`-click on desktop, long-press on touch) to edit several filters at once. Compact axis labels are used on narrow phone screens so frequency markers never overlap.
 - **Standard Parametric Filter Types**: Supports Peaking (`PK`), Low Shelf (`LSQ`), High Shelf (`HSQ`), Low Pass (`LP`), and High Pass (`HP`), with optional octave bandwidth display instead of `Q` (**Settings → Show Q as bandwidth**).
 - **8 Hardware EQ Presets & Writable `USER` Slot**: Switch seamlessly between all 8 built-in EQ modes (`FLAT`, `POP`, `ROCK`, `VOICE`, `BASS`, `MOVIE`, `GAME`, and `USER`) with one-click preset buttons. Changing presets modifies only the active EQ mode in isolation; **Load EQ from Device** reads from whichever preset is currently active, and **Push EQ to Device** automatically activates the writable `USER` slot before flashing your custom bands while leaving DAC filter and gain intact. Active presets are detected automatically at startup, on device selection, and on tab switches.
-- **Synchronized Hardware Volume (`0–100`)**: Dedicated **Volume** input (`0–100`, whole integers, safely defaulting to `50`) reads the current DAC volume on EQ pull, persists across sessions in settings, and writes the specified volume cleanly when pushing PEQ without zeroing device output.
+- **Synchronized Hardware Volume (`0–100`)**: Desktop and Web provide a validated **Volume** numeric input (`0–100`, whole integers, defaulting to `50`) that syncs on EQ pull and writes during pushes without zeroing device output. On Android, the **EQ** tab features a full-width **Volume** slider (`0–100`) with 10-step scale ticks, a highlighted `50` mark, live value readout, `-`/`+` instant step buttons, release-to-apply dragging, and automatic sync on tab display and EQ load.
 - **Hardware DAC Digital Interpolation Filters**: Switch between `FAST-LL`, `FAST-PC`, `SLOW-LL`, `SLOW-PC`, and `NON OS` on the **Filters & Gain** screen (desktop/web) or the **Device** tab (phone). Active device state is queried on demand and indicated with a checkmark; switching filters never overwrites PEQ or volume.
 - **Hardware Output Gain Control**: Switch DAC output gain (`Low` and `High` on standard models; `Low`, `Medium`, and `High` on `Pro` models) in isolation from EQ and filter settings.
 - **Hardware LED Indicator Toggle**: Turn the DAC status LED on or off in isolation from the **LED** section: The current LED state is loaded when the view is opened and written immediately on change.
@@ -159,8 +159,8 @@ Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable
 ```bash
 flutter pub get
 flutter test
-flutter run --dart-define=APP_VERSION=0.2
-flutter build windows --release --dart-define=APP_VERSION=0.2
-flutter build apk --release --dart-define=APP_VERSION=0.2
-flutter build web --release --no-web-resources-cdn --dart-define=APP_VERSION=0.2
+flutter run --dart-define=APP_VERSION=0.3
+flutter build windows --release --dart-define=APP_VERSION=0.3
+flutter build apk --release --dart-define=APP_VERSION=0.3
+flutter build web --release --no-web-resources-cdn --dart-define=APP_VERSION=0.3
 ```

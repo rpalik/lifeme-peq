@@ -117,13 +117,201 @@ class _EqPresetButton extends StatelessWidget {
   }
 }
 
-/// Hardware Volume groupbox.
+/// Hardware Volume groupbox (desktop text entry).
 class VolumePanel extends StatelessWidget {
   const VolumePanel({super.key});
 
   @override
   Widget build(BuildContext context) =>
       const Section(title: 'Volume', child: VolumeField());
+}
+
+/// Hardware Volume slider groupbox (Android phone EQ tab): full-width 0-100
+/// slider with ticks every 10, emphasized 50 mark, `-`/`+` step buttons, and
+/// live numeric readout. Dragging writes only on release; `-`/`+` write right away.
+class VolumeSliderPanel extends StatefulWidget {
+  const VolumeSliderPanel({super.key});
+
+  @override
+  State<VolumeSliderPanel> createState() => _VolumeSliderPanelState();
+}
+
+class _VolumeSliderPanelState extends State<VolumeSliderPanel> {
+  int? _dragVolume;
+
+  @override
+  Widget build(BuildContext context) {
+    final home = HomeScope.of(context);
+    final device = home.device;
+    final commands = home.deviceCommands;
+    return ListenableBuilder(
+      listenable: device,
+      builder: (context, _) {
+        final shownVolume = (_dragVolume ?? device.volume).clamp(0, 100);
+        return Section(
+          title: 'Volume',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (device.volumeBusy) ...[
+                const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(strokeWidth: 1.8),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Text(
+                '$shownVolume',
+                style: monoStyle(size: 13, color: Palette.accent),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Decrease volume',
+                icon: const Icon(Icons.remove),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                onPressed: shownVolume > 0
+                    ? () {
+                        setState(() => _dragVolume = null);
+                        commands.setVolume(shownVolume - 1);
+                      }
+                    : null,
+              ),
+              Expanded(
+                child: SizedBox(
+                  height: 54,
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 4,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 9,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 16,
+                      ),
+                      tickMarkShape: SliderTickMarkShape.noTickMark,
+                      trackShape: const _VolumeSliderTrackShape(),
+                      activeTrackColor: Palette.accent,
+                      inactiveTrackColor: Palette.line,
+                      thumbColor: Palette.accent,
+                    ),
+                    child: Slider(
+                      min: 0,
+                      max: 100,
+                      divisions: 100,
+                      value: shownVolume.toDouble(),
+                      onChanged: (v) => setState(() => _dragVolume = v.round()),
+                      onChangeEnd: (v) {
+                        final target = v.round().clamp(0, 100);
+                        setState(() => _dragVolume = null);
+                        commands.setVolume(target);
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Increase volume',
+                icon: const Icon(Icons.add),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
+                ),
+                onPressed: shownVolume < 100
+                    ? () {
+                        setState(() => _dragVolume = null);
+                        commands.setVolume(shownVolume + 1);
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _VolumeSliderTrackShape extends RoundedRectSliderTrackShape {
+  const _VolumeSliderTrackShape();
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 2,
+  }) {
+    super.paint(
+      context,
+      offset,
+      parentBox: parentBox,
+      sliderTheme: sliderTheme,
+      enableAnimation: enableAnimation,
+      textDirection: textDirection,
+      thumbCenter: thumbCenter,
+      secondaryOffset: secondaryOffset,
+      isDiscrete: isDiscrete,
+      isEnabled: isEnabled,
+      additionalActiveTrackHeight: 0,
+    );
+
+    final rect = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+      isEnabled: isEnabled,
+      isDiscrete: isDiscrete,
+    );
+    final canvas = context.canvas;
+    final minorPaint = Paint()
+      ..color = Palette.muted
+      ..strokeWidth = 1.3;
+    final midPaint = Paint()
+      ..color = Palette.accent
+      ..strokeWidth = 2.4;
+
+    for (var step = 0; step <= 100; step += 10) {
+      final x = rect.left + (step / 100.0) * rect.width;
+      final isMid = step == 50;
+      canvas.drawLine(
+        Offset(x, rect.bottom + (isMid ? 3 : 5)),
+        Offset(x, rect.bottom + (isMid ? 13 : 9)),
+        isMid ? midPaint : minorPaint,
+      );
+      if (step == 0 || step == 50 || step == 100) {
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '$step',
+            style: TextStyle(
+              color: isMid ? Palette.accent : Palette.muted,
+              fontSize: 9.5,
+              fontWeight: isMid ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(x - tp.width / 2, rect.bottom + 14));
+      }
+    }
+  }
 }
 
 /// Side-by-side Volume and full-width EQ preset panels (desktop and tablet).
