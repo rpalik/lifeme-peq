@@ -17,7 +17,6 @@ class DeviceCommands {
   final DeviceController device;
   final ProfileLibrary library;
   bool _dacControlsVisible = false;
-  bool _syncVolumeOnEq = false;
   bool _volumeWriteRunning = false;
   int? _queuedVolume;
 
@@ -29,12 +28,6 @@ class DeviceCommands {
     _dacControlsVisible = visible;
   }
 
-  bool get syncVolumeOnEq => _syncVolumeOnEq;
-
-  void setSyncVolumeOnEq(bool sync) {
-    _syncVolumeOnEq = sync;
-  }
-
   Future<void> refresh() async {
     await host.runTask(device.refresh);
     if (device.devices.isNotEmpty) {
@@ -42,9 +35,7 @@ class DeviceCommands {
         await loadFilterAndGain();
       }
       await loadActivePreset();
-      if (_syncVolumeOnEq) {
-        await loadVolume();
-      }
+      await loadVolume();
     }
   }
 
@@ -54,9 +45,7 @@ class DeviceCommands {
       await loadFilterAndGain();
     }
     await loadActivePreset();
-    if (_syncVolumeOnEq) {
-      await loadVolume();
-    }
+    await loadVolume();
   }
 
   Future<void> connect() async {
@@ -307,7 +296,8 @@ class DeviceCommands {
         )) {
           return null;
         }
-        final vol = await dev.readVolume();
+        final vol = await _readProp(dev, 'hardware volume', dev.readVolume);
+        if (vol == null) return null;
         return (volume: sanitizeVolume(vol), product: info.product);
       });
       if (read == null || _volumeWriteRunning || _queuedVolume != null) return;

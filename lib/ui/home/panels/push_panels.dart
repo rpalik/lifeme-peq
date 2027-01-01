@@ -1,35 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/walkplay.dart';
 import '../../theme.dart';
-import '../../widgets/fields.dart';
 import '../../widgets/section.dart';
 import '../home_controller.dart';
-
-/// Hardware DAC volume (0-100) for devices that store volume in cmd 0x03.
-class VolumeField extends StatelessWidget {
-  const VolumeField({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final device = HomeScope.of(context).device;
-    return ListenableBuilder(
-      listenable: device,
-      builder: (context, _) => SmallField(
-        label: 'Volume',
-        text: device.volumeText,
-        width: 90,
-        intOnly: true,
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          const IntRangeFormatter(0, 100),
-        ],
-        onChanged: (t) => device.setText(volume: t),
-      ),
-    );
-  }
-}
 
 /// Narrow preset selector buttons (`FLAT`..`USER`), laid out in [columns]
 /// equal-width slots per row.
@@ -117,16 +91,7 @@ class _EqPresetButton extends StatelessWidget {
   }
 }
 
-/// Hardware Volume groupbox (desktop text entry).
-class VolumePanel extends StatelessWidget {
-  const VolumePanel({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      const Section(title: 'Volume', child: VolumeField());
-}
-
-/// Hardware Volume slider groupbox (Android phone EQ tab): full-width 0-100
+/// Hardware Volume slider groupbox (all platforms): full-width 0-100
 /// slider with ticks every 10, emphasized 50 mark, `-`/`+` step buttons, and
 /// live numeric readout. Dragging writes only on release; `-`/`+` write right away.
 class VolumeSliderPanel extends StatefulWidget {
@@ -187,7 +152,7 @@ class _VolumeSliderPanelState extends State<VolumeSliderPanel> {
               ),
               Expanded(
                 child: SizedBox(
-                  height: 54,
+                  height: 56,
                   child: SliderTheme(
                     data: SliderTheme.of(context).copyWith(
                       trackHeight: 4,
@@ -314,20 +279,41 @@ class _VolumeSliderTrackShape extends RoundedRectSliderTrackShape {
   }
 }
 
-/// Side-by-side Volume and full-width EQ preset panels (desktop and tablet).
+/// Hardware Volume and EQ preset panels. Side-by-side at 1/3 Volume and
+/// 2/3 EQ when wide enough for a comfortable slider; drops EQ below Volume
+/// when narrower so the slider remains easy to operate.
 class EqVolumePanel extends StatelessWidget {
   const EqVolumePanel({super.key});
 
+  static const _sideBySideMinWidth = 660.0;
+  static const _singleRowEqMinWidth = 460.0;
+
   @override
-  Widget build(BuildContext context) => const IntrinsicHeight(
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(width: 110, child: VolumePanel()),
-        SizedBox(width: 8),
-        Expanded(child: EqPresetsPanel(columns: 8)),
-      ],
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth >= _sideBySideMinWidth) {
+        return const IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 1, child: VolumeSliderPanel()),
+              SizedBox(width: 8),
+              Expanded(flex: 2, child: EqPresetsPanel(columns: 8)),
+            ],
+          ),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const VolumeSliderPanel(),
+          const SizedBox(height: 8),
+          EqPresetsPanel(
+            columns: constraints.maxWidth >= _singleRowEqMinWidth ? 8 : 4,
+          ),
+        ],
+      );
+    },
   );
 }
 

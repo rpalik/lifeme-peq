@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../commands/device_commands.dart';
@@ -90,19 +89,14 @@ class _PhoneLayoutState extends State<PhoneLayout> {
   static const _deviceTab = 1;
   static const _settingsTab = 3;
 
-  bool get _isAndroid =>
-      !kIsWeb && Theme.of(context).platform == TargetPlatform.android;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final commands = HomeScope.of(context).deviceCommands;
     _commands = commands;
-    final android = _isAndroid;
-    commands.setSyncVolumeOnEq(android);
     if (!_didCheckResizeSync) {
       _didCheckResizeSync = true;
-      if (android && _tab == _eqTab && commands.device.loaded) {
+      if (_tab == _eqTab && commands.device.loaded) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _tab == _eqTab) commands.loadVolume();
         });
@@ -113,7 +107,6 @@ class _PhoneLayoutState extends State<PhoneLayout> {
   @override
   void dispose() {
     _commands?.setDacControlsVisible(false);
-    _commands?.setSyncVolumeOnEq(false);
     super.dispose();
   }
 
@@ -128,9 +121,7 @@ class _PhoneLayoutState extends State<PhoneLayout> {
     commands.setDacControlsVisible(i == _deviceTab);
     if (i == _eqTab) {
       commands.loadActivePreset();
-      if (commands.syncVolumeOnEq) {
-        commands.loadVolume();
-      }
+      commands.loadVolume();
     } else if (i == _deviceTab) {
       commands.loadFilterAndGain();
       commands.loadActivePreset();
@@ -155,16 +146,7 @@ class _PhoneLayoutState extends State<PhoneLayout> {
           _gap,
           const BandEditorPanel(),
           _gap,
-          if (_isAndroid)
-            const VolumeSliderPanel()
-          else
-            const Section(
-              title: 'Volume',
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: VolumeField(),
-              ),
-            ),
+          const VolumeSliderPanel(),
           _gap,
           const EqPresetsPanel(),
         ],

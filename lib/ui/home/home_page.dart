@@ -84,7 +84,10 @@ class _HomePageState extends State<HomePage> with TaskRunner<HomePage> {
             FiltersGainPage(device: _device, commands: _home.deviceCommands),
       ),
     );
-    if (mounted) await _home.deviceCommands.loadActivePreset();
+    if (mounted) {
+      await _home.deviceCommands.loadActivePreset();
+      if (mounted) await _home.deviceCommands.loadVolume();
+    }
   }
 
   Future<void> _openSettings() async {
@@ -97,7 +100,10 @@ class _HomePageState extends State<HomePage> with TaskRunner<HomePage> {
         ),
       ),
     );
-    if (mounted) await _home.deviceCommands.loadActivePreset();
+    if (mounted) {
+      await _home.deviceCommands.loadActivePreset();
+      if (mounted) await _home.deviceCommands.loadVolume();
+    }
   }
 
   // The graph stays a stable, separately repainted subtree: it listens to

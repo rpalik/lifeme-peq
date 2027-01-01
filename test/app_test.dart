@@ -9,6 +9,7 @@ import 'package:meizupeq/state/eq_model.dart';
 import 'package:meizupeq/state/settings.dart';
 import 'package:meizupeq/state/store.dart';
 import 'package:meizupeq/ui/eq_graph.dart';
+import 'package:meizupeq/ui/home/panels/push_panels.dart';
 import 'package:meizupeq/ui/settings/settings_page.dart';
 import 'package:meizupeq/ui/theme.dart';
 import 'package:meizupeq/ui/widgets/fields.dart';
@@ -355,70 +356,190 @@ void main() {
     );
   });
 
-  testWidgets('Volume field defaults to 50, restricts 0-100, persists, and syncs on pull/push', (
+  testWidgets('Desktop Volume slider defaults to 50 without device, syncs on startup/refresh/pull/push, and writes in isolation', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.physicalSize = const Size(1280, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
+    // Without a device, slider defaults to 50 and has no text box.
+    final noDevStore = MemoryStore();
+    await tester.pumpWidget(
+      EqLoaderApp(store: noDevStore, backend: FakeNoDevice()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, 'Volume'), findsNothing);
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 50);
+    expect(find.text('50'), findsOneWidget);
+    expect(Settings(noDevStore).volume, 50);
+
+    // With a connected device, startup syncs hardware volume & persists it.
     final store = MemoryStore();
-    final dongle = FakeHs1Pro(volume: 89);
+    final dongle = FakeHs1Pro(
+      volume: 74,
+      filterCode: 3,
+      gainCode: 1,
+      ledCode: 0,
+      preset: EqPreset.pop,
+    );
+    await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(EqLoaderApp(store: store, backend: dongle));
     await tester.pumpAndSettle();
 
-    final volumeField = find.widgetWithText(TextField, 'Volume');
-    expect(volumeField, findsOneWidget);
-    expect(tester.widget<TextField>(volumeField).controller!.text, '50');
-    expect(Settings(store).volume, 50);
+    final sliderFinder = find.byType(Slider);
+    expect(sliderFinder, findsOneWidget);
+    expect(tester.widget<Slider>(sliderFinder).value, 74);
+    expect(find.text('74'), findsOneWidget);
+    expect(Settings(store).volume, 74);
 
-    // Invalid inputs are blocked by the 0-100 integer formatter.
-    await tester.enterText(volumeField, 'abc');
-    await tester.pump();
-    expect(tester.widget<TextField>(volumeField).controller!.text, '');
+    // Initial desktop layout gives 1/3 width to Volume and 2/3 to EQ.
+    final volumeRect = tester.getRect(find.byType(VolumeSliderPanel));
+    final eqRect = tester.getRect(find.byType(EqPresetsPanel));
+    final combined = volumeRect.width + eqRect.width;
+    expect(volumeRect.width / combined, closeTo(1 / 3, 0.02));
+    expect(eqRect.width / combined, closeTo(2 / 3, 0.02));
 
-    await tester.enterText(volumeField, '101');
-    await tester.pump();
-    expect(tester.widget<TextField>(volumeField).controller!.text, '');
+    // Stepping with + and - updates immediately without altering EQ/filter/gain/LED.
+    dongle.writeCommands.clear();
+    await tester.tap(find.byTooltip('Increase volume'));
+    await tester.pumpAndSettle();
+    expect(find.text('75'), findsOneWidget);
+    expect(dongle.volume, 75);
+    expect(Settings(store).volume, 75);
+    expect(dongle.presetTag, EqPreset.pop.tag);
+    expect(dongle.filterCode, 3);
+    expect(dongle.gainCode, 1);
+    expect(dongle.ledCode, 0);
+    expect(dongle.writeCommands, [cmdGlobalGain, cmdCommit]);
 
-    await tester.enterText(volumeField, '-5');
-    await tester.pump();
-    expect(tester.widget<TextField>(volumeField).controller!.text, '5');
+    await tester.tap(find.byTooltip('Decrease volume'));
+    await tester.pumpAndSettle();
+    expect(find.text('74'), findsOneWidget);
+    expect(dongle.volume, 74);
 
-    // Pushing while blank falls back to 50 and normalizes the field.
-    await tester.enterText(volumeField, '');
+    // Dragging updates live display without writing until mouse button releases.
+    dongle.writeCommands.clear();
+    dongle.lastWrittenVolume = null;
+    final sliderBox = tester.getRect(sliderFinder);
+    final thumbX = sliderBox.left + (sliderBox.width - 32) * 0.74 + 16;
+    final gesture = await tester.startGesture(
+      Offset(thumbX, sliderBox.center.dy),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(-40, 0));
     await tester.pump();
+    final midValue = tester.widget<Slider>(sliderFinder).value.round();
+    expect(midValue, lessThan(74));
+    expect(find.text('$midValue'), findsOneWidget);
+    expect(dongle.lastWrittenVolume, isNull);
+    expect(dongle.writeCommands, isEmpty);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(dongle.lastWrittenVolume, midValue);
+    expect(dongle.volume, midValue);
+    expect(dongle.writeCommands, [cmdGlobalGain, cmdCommit]);
+
+    // Pushing EQ writes the current slider volume cleanly.
     await tester.tap(find.text('Push EQ to Device'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Yes'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(volumeField).controller!.text, '50');
-    expect(dongle.lastWrittenVolume, 50);
-    expect(Settings(store).volume, 50);
+    expect(dongle.lastWrittenVolume, midValue);
 
-    // Entering a valid value updates Settings and pushes it.
-    await tester.enterText(volumeField, '64');
-    await tester.pump();
-    expect(Settings(store).volume, 64);
-
-    await tester.tap(find.text('Push EQ to Device'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Yes'));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(dongle.lastWrittenVolume, 64);
-
-    // Loading EQ from device updates Volume box and Settings.
+    // Loading EQ from Device updates the slider and Settings.
     dongle.volume = 89;
     await tester.tap(find.text('Load EQ from Device'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Yes'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(volumeField).controller!.text, '89');
+    expect(tester.widget<Slider>(sliderFinder).value, 89);
+    expect(find.text('89'), findsOneWidget);
     expect(Settings(store).volume, 89);
-  });
+
+    // Refresh List re-syncs volume if changed on the device.
+    dongle.volume = 37;
+    await tester.ensureVisible(find.text('Refresh List'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh List'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(sliderFinder).value, 37);
+    expect(find.text('37'), findsOneWidget);
+  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
+
+  testWidgets('EqVolumePanel jumps EQ under Volume when shrinking window so slider stays spacious', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final dongle = FakeHs1Pro(volume: 62, preset: EqPreset.rock);
+
+    // Wide desktop window (1280x720): side-by-side 1/3 Volume + 2/3 EQ.
+    tester.view.physicalSize = const Size(1280, 720);
+    await tester.pumpWidget(EqLoaderApp(backend: dongle));
+    await tester.pumpAndSettle();
+
+    final wideVol = tester.getRect(find.byType(VolumeSliderPanel));
+    final wideEq = tester.getRect(find.byType(EqPresetsPanel));
+    expect((wideVol.top - wideEq.top).abs(), lessThan(4.0));
+    expect(wideVol.right, lessThan(wideEq.left));
+
+    // Medium desktop window (950x700): EQ jumps below Volume so Slider stays wide.
+    tester.view.physicalSize = const Size(950, 700);
+    await tester.pumpAndSettle();
+
+    final medVol = tester.getRect(find.byType(VolumeSliderPanel));
+    final medEq = tester.getRect(find.byType(EqPresetsPanel));
+    expect(medVol.bottom, lessThanOrEqualTo(medEq.top));
+    expect(tester.getSize(find.byType(Slider)).width, greaterThan(250));
+    // All 8 EQ buttons still fit in one row at 463px column width.
+    final medRowY = tester.getCenter(find.widgetWithText(FilledButton, 'FLAT')).dy;
+    for (final p in EqPreset.values) {
+      expect(
+        (tester.getCenter(find.widgetWithText(FilledButton, p.label)).dy -
+                medRowY)
+            .abs(),
+        lessThan(2.0),
+      );
+    }
+
+    // Narrower medium window (760x700): EQ wraps to 2x4 below full-width Volume.
+    tester.view.physicalSize = const Size(760, 700);
+    await tester.pumpAndSettle();
+
+    final narVol = tester.getRect(find.byType(VolumeSliderPanel));
+    final narEq = tester.getRect(find.byType(EqPresetsPanel));
+    expect(narVol.bottom, lessThanOrEqualTo(narEq.top));
+    expect(tester.getSize(find.byType(Slider)).width, greaterThan(200));
+    expect(
+      tester.getCenter(find.widgetWithText(FilledButton, 'FLAT')).dy,
+      lessThan(tester.getCenter(find.widgetWithText(FilledButton, 'BASS')).dy),
+    );
+
+    // Compact desktop/web window (<700px): PhoneLayout uses VolumeSliderPanel
+    // above EQ and syncs volume on switching back to EQ tab.
+    tester.view.physicalSize = const Size(640, 720);
+    await tester.pumpAndSettle();
+
+    await revealText(tester, 'VOLUME');
+    expect(find.byType(VolumeSliderPanel), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Volume'), findsNothing);
+    expect(tester.getSize(find.byType(Slider)).width, greaterThan(300));
+
+    await tester.tap(find.text('Device'));
+    await tester.pumpAndSettle();
+    dongle.volume = 48;
+    await tester.tap(find.text('EQ').last);
+    await tester.pumpAndSettle();
+    await revealText(tester, 'VOLUME');
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 48);
+    expect(find.text('48'), findsOneWidget);
+  }, variant: TargetPlatformVariant({TargetPlatform.windows, TargetPlatform.linux}));
 
   testWidgets('Android EQ tab uses 0-100 Volume slider with +/- steps, release write, and sync', (
     tester,
@@ -1016,9 +1137,12 @@ void main() {
       lessThan(4.0),
     );
     expect(
-      tester.getCenter(find.widgetWithText(TextField, 'Volume')).dx,
+      tester.getCenter(find.byType(Slider)).dx,
       lessThan(tester.getTopLeft(find.text('EQ')).dx),
     );
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 72);
+    expect(find.text('72'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Volume'), findsNothing);
     expect(find.widgetWithText(TextField, 'Slot'), findsNothing);
     expect(find.widgetWithText(TextField, 'Preamp (dB)'), findsNothing);
     expect(find.textContaining('PEQ ENABLE'), findsNothing);
