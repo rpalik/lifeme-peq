@@ -560,6 +560,68 @@ void main() {
       expect(conn.ledByte, 1);
       expect(conn.presetTag, EqPreset.pop.tag);
     });
+
+    test('cmdBalance reads/writes 12 discrete L/R positions (-12..+12) in isolation', () async {
+      expect(formatBalance(-12), 'L12');
+      expect(formatBalance(-5), 'L5');
+      expect(formatBalance(0), '0');
+      expect(formatBalance(10), 'R10');
+      expect(formatBalance(12), 'R12');
+      expect(sanitizeBalance(-20), -12);
+      expect(sanitizeBalance(25), 12);
+
+      final conn = _RecordingConnection(
+        volumeByte: 70,
+        filterCode: 2,
+        gainCode: 1,
+        ledByte: 1,
+        presetTag: EqPreset.rock.tag,
+        balanceCh0: 0xFB, // -5 on right channel -> L5
+        balanceCh1: 0x00,
+      );
+      final dev = WalkplayDevice(
+        conn,
+        (_) {},
+        productId: meizuHs1ProProductId,
+        dacReconfigSettle: Duration.zero,
+      );
+
+      expect(await dev.readBalance(), -5);
+
+      // Move to R10 (+10): attenuates ch1 (left) by 10 (0xF6) and clears ch0 (0x00).
+      conn.written.clear();
+      await dev.writeBalance(10);
+      expect(conn.balanceCh0, 0x00);
+      expect(conn.balanceCh1, 0xF6);
+      expect(await dev.readBalance(), 10);
+      final writesR10 = conn.written.where((p) => p[1] == 0x01).toList();
+      expect(writesR10.map((p) => p[2]).toList(), [cmdBalance, cmdBalance]);
+      expect(writesR10[0].sublist(0, 8), [reportId, 0x01, cmdBalance, 0x04, 0x01, 0x00, 0xF6, 0x00]);
+      expect(writesR10[1].sublist(0, 8), [reportId, 0x01, cmdBalance, 0x04, 0x00, 0x00, 0x00, 0x00]);
+
+      // Move to L12 (-12): attenuates ch0 (right) by 12 (0xF4) and clears ch1 (0x00).
+      conn.written.clear();
+      await dev.writeBalance(-12);
+      expect(conn.balanceCh0, 0xF4);
+      expect(conn.balanceCh1, 0x00);
+      expect(await dev.readBalance(), -12);
+
+      // Return to center 0: both channels 0x00.
+      await dev.writeBalance(0);
+      expect(conn.balanceCh0, 0x00);
+      expect(conn.balanceCh1, 0x00);
+      expect(await dev.readBalance(), 0);
+
+      // Other settings must remain completely untouched.
+      expect(conn.volumeByte, 70);
+      expect(conn.filterCode, 2);
+      expect(conn.gainCode, 1);
+      expect(conn.ledByte, 1);
+      expect(conn.presetTag, EqPreset.rock.tag);
+
+      conn.failBalanceWrite = true;
+      await expectLater(dev.writeBalance(4), throwsStateError);
+    });
   });
 
   test('band gains clamp cleanly to -12..+12 dB and graph bounds match', () {
@@ -623,8 +685,11 @@ class _RecordingConnection extends HidConnection {
   int gainCode;
   int ledByte;
   int presetTag;
+  int balanceCh0;
+  int balanceCh1;
   bool failFilterWrite = false;
   bool failGainWrite = false;
+  bool failBalanceWrite = false;
   bool failLedWrite = false;
   final int globalGainByte;
   final List<Uint8List> written = [];
@@ -636,6 +701,8 @@ class _RecordingConnection extends HidConnection {
     this.gainCode = 1,
     this.ledByte = 0,
     this.presetTag = 0,
+    this.balanceCh0 = 0,
+    this.balanceCh1 = 0,
     this.globalGainByte = 0,
   });
 
@@ -646,6 +713,10 @@ class _RecordingConnection extends HidConnection {
       if (data[2] == cmdPeqValues && data.length > 36) presetTag = data[36];
       if (data[2] == cmdGlobalGain) volumeByte = data[4];
       if (data[2] == cmdDacFilter && !failFilterWrite) filterCode = data[4];
+      if (data[2] == cmdBalance && !failBalanceWrite) {
+        if (data[4] == 0) balanceCh0 = data[6];
+        if (data[4] == 1) balanceCh1 = data[6];
+      }
       if (data[2] == cmdLed && !failLedWrite) ledByte = data[4];
       if (data[2] == cmdGainMode && !failGainWrite) gainCode = data[4];
       return;
@@ -672,6 +743,12 @@ class _RecordingConnection extends HidConnection {
       case cmdDacFilter:
         reply[3] = 0x00;
         reply[4] = filterCode;
+      case cmdBalance:
+        final ch = data.length > 4 ? data[4] : 0;
+        reply[3] = 0x02;
+        reply[4] = ch;
+        reply[5] = 0x00;
+        reply[6] = ch == 0 ? balanceCh0 : balanceCh1;
       case cmdLed:
         reply[3] = 0x00;
         reply[4] = ledByte;

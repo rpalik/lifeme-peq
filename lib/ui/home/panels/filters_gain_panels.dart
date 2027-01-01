@@ -5,6 +5,7 @@ import '../../../state/device_controller.dart';
 import '../../commands/device_commands.dart';
 import '../../theme.dart';
 import '../../widgets/section.dart';
+import '../../widgets/stepped_slider.dart';
 import '../home_controller.dart';
 
 /// Desktop screen for switching hardware DAC filters and gain levels.
@@ -50,6 +51,8 @@ class _FiltersGainPageState extends State<FiltersGainPage> {
             FiltersSection(device: widget.device, commands: widget.commands),
             const SizedBox(height: 12),
             GainSection(device: widget.device, commands: widget.commands),
+            const SizedBox(height: 12),
+            BalanceSection(device: widget.device, commands: widget.commands),
             const SizedBox(height: 12),
             LedSection(device: widget.device, commands: widget.commands),
           ],
@@ -105,6 +108,52 @@ class GainSection extends StatelessWidget {
       activeOf: (d) => d.activeGain,
       labelOf: (g) => g.label,
       onSelect: cmd.setDacGain,
+    );
+  }
+}
+
+/// Groupbox for adjusting L/R DAC channel balance (-12 = L12 .. 0 .. +12 = R12).
+/// Dragging writes only on release; `-`/`+` step immediately.
+class BalanceSection extends StatelessWidget {
+  final DeviceController? device;
+  final DeviceCommands? commands;
+
+  const BalanceSection({super.key, this.device, this.commands});
+
+  static const _ticks = [-12, -9, -6, -3, 0, 3, 6, 9, 12];
+  static const _tickLabels = {
+    -maxBalanceSteps: 'L$maxBalanceSteps',
+    0: '0',
+    maxBalanceSteps: 'R$maxBalanceSteps',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final home = device == null || commands == null
+        ? HomeScope.of(context)
+        : null;
+    final dev = device ?? home!.device;
+    final cmd = commands ?? home!.deviceCommands;
+    return ListenableBuilder(
+      listenable: dev,
+      builder: (context, _) {
+        final active = dev.activeBalance;
+        return SteppedSliderSection(
+          title: 'Channel Balance',
+          value: active ?? 0,
+          min: -maxBalanceSteps,
+          max: maxBalanceSteps,
+          emphasizedValue: 0,
+          tickValues: _ticks,
+          tickLabels: _tickLabels,
+          valueLabel: formatBalance,
+          valueKnown: active != null,
+          busy: dev.dacBusy || dev.balanceBusy,
+          decreaseTooltip: 'Shift balance left',
+          increaseTooltip: 'Shift balance right',
+          onCommit: cmd.setBalance,
+        );
+      },
     );
   }
 }

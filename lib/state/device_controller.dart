@@ -32,14 +32,16 @@ class DeviceController extends ChangeNotifier {
   String pidText = '';
   String volumeText;
 
-  /// Active DAC filter, gain, LED state, and EQ preset read from (or written
-  /// to) the device. Null means unknown or a failed read/write.
+  /// Active DAC filter, gain, balance, LED state, and EQ preset read from (or
+  /// written to) the device. Null means unknown or a failed read/write.
   DacFilter? activeFilter;
   DacGain? activeGain;
+  int? activeBalance;
   bool? activeLed;
   EqPreset? activePreset;
   String? _dacProductName;
   bool dacBusy = false;
+  bool balanceBusy = false;
   bool eqBusy = false;
   bool volumeBusy = false;
   final Map<String, List<Band>> _cachedUserBands = {};
@@ -125,6 +127,7 @@ class DeviceController extends ChangeNotifier {
       if (devices.isEmpty) {
         activeFilter = null;
         activeGain = null;
+        activeBalance = null;
         activeLed = null;
         activePreset = null;
         _dacProductName = null;
@@ -146,6 +149,7 @@ class DeviceController extends ChangeNotifier {
     if (changed) {
       activeFilter = null;
       activeGain = null;
+      activeBalance = null;
       activeLed = null;
       activePreset = null;
       _dacProductName = d.product;
@@ -156,6 +160,12 @@ class DeviceController extends ChangeNotifier {
   void setDacBusy(bool busy) {
     if (dacBusy == busy) return;
     dacBusy = busy;
+    notifyListeners();
+  }
+
+  void setBalanceBusy(bool busy) {
+    if (balanceBusy == busy) return;
+    balanceBusy = busy;
     notifyListeners();
   }
 
@@ -176,6 +186,8 @@ class DeviceController extends ChangeNotifier {
     bool clearFilter = false,
     DacGain? gain,
     bool clearGain = false,
+    int? balance,
+    bool clearBalance = false,
     bool? led,
     bool clearLed = false,
     EqPreset? preset,
@@ -191,6 +203,11 @@ class DeviceController extends ChangeNotifier {
       activeGain = null;
     } else if (gain != null) {
       activeGain = gain;
+    }
+    if (clearBalance) {
+      activeBalance = null;
+    } else if (balance != null) {
+      activeBalance = sanitizeBalance(balance);
     }
     if (clearLed) {
       activeLed = null;

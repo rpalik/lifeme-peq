@@ -1,9 +1,9 @@
 # MeizuPEQ — Meizu Lifeme Mblu PEQ Controller
 
-A dedicated, fully functional cross-platform application (`v0.3`) for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, LED indicator state, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software.
+A dedicated, fully functional cross-platform application (`v0.4`) for configuring parametric EQ, hardware EQ presets, digital DAC filters, output gain, L/R channel balance, LED indicator state, and hardware volume on **Meizu Lifeme Mblu** USB-C DAC dongles without the vendor's proprietary software.
 
 > **Web App (WebHID):** [**Launch MeizuPEQ Online**](https://rpalik.github.io/lifeme-peq/) *(desktop Chrome, Edge, Opera, Chromium)*  
-> **Desktop & Mobile Downloads:** [**Windows & Android Releases (`v0.3`)**](https://github.com/rpalik/lifeme-peq/releases)
+> **Desktop & Mobile Downloads:** [**Windows & Android Releases**](https://github.com/rpalik/lifeme-peq/releases)
 
 ## Known Devices
 
@@ -28,16 +28,17 @@ Forked from and built upon [devilAPI/walkplay-eqloader](https://github.com/devil
 
 ## About
 
-**MeizuPEQ** lets you craft, visualize, and flash parametric EQ curves directly to supported Meizu Lifeme Mblu USB-C DAC dongles from Windows, Android, or Chromium-based browsers (via WebHID). Alongside full PEQ editing and [AutoEq](https://github.com/jaakkopasanen/AutoEq) headphone compensation, it provides isolated switching of hardware EQ presets, DAC reconstruction filters, output gain levels, hardware LED indicator state, and synchronized hardware volume control.
+**MeizuPEQ** lets you craft, visualize, and flash parametric EQ curves directly to supported Meizu Lifeme Mblu USB-C DAC dongles from Windows, Android, or Chromium-based browsers (via WebHID). Alongside full PEQ editing and [AutoEq](https://github.com/jaakkopasanen/AutoEq) headphone compensation, it provides isolated switching of hardware EQ presets, DAC reconstruction filters, output gain levels, left/right channel balance, hardware LED indicator state, and synchronized hardware volume control.
 
 ## Features
 
 - **Interactive Visual Parametric EQ Editor**: Click or tap directly on the frequency-response graph (`−12 to +12 dB`, `20 Hz–20 kHz`) to add bands, drag handles to tune frequency and gain in real time, and right-click (mouse) or long-press (touch) a handle to remove it. Fine-tune exact numeric values in **Selected Filter** (with band gain clamped to `−12.0 to +12.0 dB`), or select multiple bands (`Ctrl`/`Shift`-click on desktop, long-press on touch) to edit several filters at once. Compact axis labels are used on narrow phone screens so frequency markers never overlap.
 - **Standard Parametric Filter Types**: Supports Peaking (`PK`), Low Shelf (`LSQ`), High Shelf (`HSQ`), Low Pass (`LP`), and High Pass (`HP`), with optional octave bandwidth display instead of `Q` (**Settings → Show Q as bandwidth**).
-- **8 Hardware EQ Presets & Writable `USER` Slot**: Switch seamlessly between all 8 built-in EQ modes (`FLAT`, `POP`, `ROCK`, `VOICE`, `BASS`, `MOVIE`, `GAME`, and `USER`) with one-click preset buttons. Changing presets modifies only the active EQ mode in isolation; **Load EQ from Device** reads from whichever preset is currently active, and **Push EQ to Device** automatically activates the writable `USER` slot before flashing your custom bands while leaving DAC filter and gain intact. Active presets are detected automatically at startup, on device selection, and on tab switches.
-- **Synchronized Hardware Volume (`0–100`)**: Desktop and Web provide a validated **Volume** numeric input (`0–100`, whole integers, defaulting to `50`) that syncs on EQ pull and writes during pushes without zeroing device output. On Android, the **EQ** tab features a full-width **Volume** slider (`0–100`) with 10-step scale ticks, a highlighted `50` mark, live value readout, `-`/`+` instant step buttons, release-to-apply dragging, and automatic sync on tab display and EQ load.
-- **Hardware DAC Digital Interpolation Filters**: Switch between `FAST-LL`, `FAST-PC`, `SLOW-LL`, `SLOW-PC`, and `NON OS` on the **Filters & Gain** screen (desktop/web) or the **Device** tab (phone). Active device state is queried on demand and indicated with a checkmark; switching filters never overwrites PEQ or volume.
-- **Hardware Output Gain Control**: Switch DAC output gain (`Low` and `High` on standard models; `Low`, `Medium`, and `High` on `Pro` models) in isolation from EQ and filter settings.
+- **8 Hardware EQ Presets & Writable `USER` Slot**: Switch seamlessly between all 8 built-in EQ modes (`FLAT`, `POP`, `ROCK`, `VOICE`, `BASS`, `MOVIE`, `GAME`, and `USER`) with one-click preset buttons. Changing presets modifies only the active EQ mode in isolation; **Load EQ from Device** reads from whichever preset is currently active, and **Push EQ to Device** automatically activates the writable `USER` slot before flashing your custom bands while leaving DAC filter, gain, and channel balance intact. Active presets are detected automatically at startup, on device selection, and on tab switches.
+- **Synchronized Hardware Volume (`0–100`)**: All platforms (Desktop, Web, and Android) feature a **Volume** slider (`0–100`) with 10-step scale ticks, a highlighted `50` mark, live numeric readout, `-`/`+` instant step buttons, release-to-apply dragging, and automatic sync on startup, device selection, tab switch, and EQ load without affecting other settings. Wide desktop/web windows display **Volume** (`1/3`) alongside **EQ** (`2/3`), automatically wrapping **EQ** below **Volume** on narrower windows.
+- **Hardware DAC Digital Interpolation Filters**: Switch between `FAST-LL`, `FAST-PC`, `SLOW-LL`, `SLOW-PC`, and `NON OS` on the **Filters & Gain** screen (desktop/web) or the **Device** tab (phone). Active device state is queried on demand and indicated with a checkmark; switching filters never overwrites PEQ, balance, or volume.
+- **Hardware Output Gain Control**: Switch DAC output gain (`Low` and `High` on standard models; `Low`, `Medium`, and `High` on `Pro` models) in isolation from EQ, balance, and filter settings.
+- **Hardware Channel Balance (`L12..0..R12`)**: Adjust L/R channel balance in **Channel Balance** directly below **Gain** across `25` discrete `1 dB` positions (`L12..L1`, `0`, `R1..R12`) using `-`/`+` instant steps or drag-and-release, without affecting volume, EQ, filter, gain, or LED state.
 - **Hardware LED Indicator Toggle**: Turn the DAC status LED on or off in isolation from the **LED** section: The current LED state is loaded when the view is opened and written immediately on change.
 - **AutoEQ Integration**: Fetch headphone/IEM measurements directly from the [AutoEq](https://github.com/jaakkopasanen/AutoEq) online GitHub database or a local folder/file, choose a target curve (flat, Harman, diffuse field, or custom), and either compute a clip-safe PEQ curve locally (up to `Max filters`) or load pre-computed `ParametricEQ.txt` profiles directly.
 - **Flat Reference Visualization**: Toggleable dashed **FLAT** curve on the graph showing the un-equalized reference level adjusted by preamp.
@@ -77,11 +78,12 @@ On phones and narrow windows, **Load EQ from Device** and **Push EQ to Device** 
 
 The dashed **FLAT** line on the graph shows the flat un-equalized response relative to preamp: for example, with a `−6 dB` preamp it sits at `+6 dB`. Portions of the curve above this line are louder than bypassed audio. Toggle visibility with **FLAT** in the corner of the graph.
 
-### Hardware Presets, Filters, Gain & LED
+### Hardware Presets, Filters, Gain, Balance & LED
 
 - **EQ Presets**: Click any of `FLAT`, `POP`, `ROCK`, `VOICE`, `BASS`, `MOVIE`, `GAME`, or `USER` in the **EQ** box to switch the dongle's active hardware EQ mode immediately. The currently active preset is highlighted in accent blue.
 - **DAC Filters & Gain**: Open **Filters & Gain** from the top bar on desktop/web, or scroll to **Filters** and **Gain** on the **Device** tab on mobile. The active filter (`FAST-LL`, `FAST-PC`, `SLOW-LL`, `SLOW-PC`, `NON OS`) and gain level (`Low` / `Medium` / `High`, depending on model) are fetched from the dongle and marked with a checkmark.
-- **LED Indicator**: Toggle **LED indicator** in the **LED** box directly below **Gain**. Its state is read when the view opens and updates immediately on switch without affecting any other dongle settings.
+- **Channel Balance**: Adjust **Channel Balance** (`L12..L1`, `0`, `R1..R12`) right below **Gain** using the stepped slider (writes on release) or `-`/`+` step buttons (writes immediately).
+- **LED Indicator**: Toggle **LED indicator** in the **LED** box directly below **Channel Balance**. Its state is read when the view opens and updates immediately on switch without affecting any other dongle settings.
 
 ### AutoEQ
 
@@ -159,8 +161,8 @@ Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable
 ```bash
 flutter pub get
 flutter test
-flutter run --dart-define=APP_VERSION=0.3
-flutter build windows --release --dart-define=APP_VERSION=0.3
-flutter build apk --release --dart-define=APP_VERSION=0.3
-flutter build web --release --no-web-resources-cdn --dart-define=APP_VERSION=0.3
+flutter run --dart-define=APP_VERSION=0.4
+flutter build windows --release --dart-define=APP_VERSION=0.4
+flutter build apk --release --dart-define=APP_VERSION=0.4
+flutter build web --release --no-web-resources-cdn --dart-define=APP_VERSION=0.4
 ```

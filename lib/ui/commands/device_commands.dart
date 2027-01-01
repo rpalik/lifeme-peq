@@ -19,6 +19,8 @@ class DeviceCommands {
   bool _dacControlsVisible = false;
   bool _volumeWriteRunning = false;
   int? _queuedVolume;
+  bool _balanceWriteRunning = false;
+  int? _queuedBalance;
 
   DeviceCommands(this.host, this.device, this.library);
 
@@ -370,9 +372,9 @@ class DeviceCommands {
     return null;
   }
 
-  /// Read the active DAC filter, gain mode, and LED state silently (clearing
-  /// markers/state if unavailable). Used when opening Filters & Gain or the
-  /// mobile Device tab.
+  /// Read the active DAC filter, gain mode, channel balance, and LED state
+  /// silently (clearing markers/state if unavailable). Used when opening
+  /// Filters & Gain or the mobile Device tab.
   Future<void> loadFilterAndGain() async {
     if (device.dacBusy) return;
     device.setDacBusy(true);
@@ -387,8 +389,18 @@ class DeviceCommands {
           () => dev.readGainMode(productName: info.product),
         );
         if (settle) await Future<void>.delayed(const Duration(milliseconds: 20));
+        final balance = _balanceWriteRunning || _queuedBalance != null
+            ? device.activeBalance
+            : await _readProp(dev, 'DAC channel balance', dev.readBalance);
+        if (settle) await Future<void>.delayed(const Duration(milliseconds: 20));
         final led = await _readProp(dev, 'DAC LED state', dev.readLed);
-        return (filter: filter, gain: gain, led: led, product: info.product);
+        return (
+          filter: filter,
+          gain: gain,
+          balance: balance,
+          led: led,
+          product: info.product,
+        );
       });
       if (read.filter != null) {
         _log('DAC filter: ${read.filter!.label}');
@@ -396,27 +408,71 @@ class DeviceCommands {
       if (read.gain != null) {
         _log('DAC gain: ${read.gain!.label}');
       }
+      if (read.balance != null) {
+        _log('DAC balance: ${formatBalance(read.balance!)}');
+      }
       if (read.led != null) {
         _log('DAC LED: ${read.led! ? 'ON' : 'OFF'}');
       }
+      final keepBalance = _balanceWriteRunning || _queuedBalance != null;
       device.updateDacState(
         filter: read.filter,
         clearFilter: read.filter == null,
         gain: read.gain,
         clearGain: read.gain == null,
+        balance: keepBalance ? null : read.balance,
+        clearBalance: !keepBalance && read.balance == null,
         led: read.led,
         clearLed: read.led == null,
         productName: read.product,
       );
     } catch (e) {
-      _log('Could not read filter/gain/LED: ${errorText(e)}');
+      _log('Could not read filter/gain/balance/LED: ${errorText(e)}');
       device.updateDacState(
         clearFilter: true,
         clearGain: true,
+        clearBalance: !(_balanceWriteRunning || _queuedBalance != null),
         clearLed: true,
       );
     } finally {
       device.setDacBusy(false);
+    }
+  }
+
+  /// Write hardware L/R channel balance (`-12` = L12 .. `0` .. `+12` = R12) in
+  /// isolation from PEQ, EQ preset, volume, filter, gain, and LED. Coalesces
+  /// rapid +/- adjustments so the latest target is always committed.
+  Future<void> setBalance(int target) async {
+    final safe = sanitizeBalance(target);
+    device.updateDacState(balance: safe);
+    _queuedBalance = safe;
+    if (_balanceWriteRunning) return;
+    _balanceWriteRunning = true;
+    device.setBalanceBusy(true);
+    try {
+      while (_queuedBalance != null) {
+        final next = _queuedBalance!;
+        _queuedBalance = null;
+        final product = await device.withDevice((dev, info) async {
+          await dev.writeBalance(next);
+          return info.product;
+        });
+        _log('DAC balance set to ${formatBalance(next)}');
+        device.updateDacState(balance: next, productName: product);
+      }
+    } catch (e) {
+      _queuedBalance = null;
+      final text = errorText(e);
+      _log('ERROR: $text');
+      device.updateDacState(clearBalance: true);
+      if (host.context.mounted) {
+        ScaffoldMessenger.of(
+          host.context,
+        ).showSnackBar(SnackBar(content: Text(text)));
+      }
+    } finally {
+      _balanceWriteRunning = false;
+      device.setBalanceBusy(false);
     }
   }
 

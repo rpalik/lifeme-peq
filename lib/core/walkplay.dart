@@ -36,9 +36,11 @@ const cmdPeqValues = 0x09;
 const cmdTempWrite = 0x0A;
 const cmdVersion = 0x0C;
 const cmdDacFilter = 0x11;
+const cmdBalance = 0x16;
 const cmdLed = 0x18;
 const cmdGainMode = 0x19;
 const defaultDacReconfigSettle = Duration(milliseconds: 700);
+const maxBalanceSteps = 12;
 
 /// Hardware DAC digital interpolation filters, in UI display order.
 enum DacFilter {
@@ -229,6 +231,15 @@ int sanitizeVolume(int? value, {int fallback = defaultVolume}) =>
 int parseValidVolume(String? text, {int fallback = defaultVolume}) =>
     sanitizeVolume(int.tryParse((text ?? '').trim()), fallback: fallback);
 
+int sanitizeBalance(int? value, {int fallback = 0}) =>
+    value != null ? value.clamp(-maxBalanceSteps, maxBalanceSteps) : fallback;
+
+String formatBalance(int balance) {
+  final v = sanitizeBalance(balance);
+  if (v == 0) return '0';
+  return v < 0 ? 'L${-v}' : 'R$v';
+}
+
 typedef Logger = void Function(String line);
 
 List<int> _leBytes(num value, int length) {
@@ -377,6 +388,7 @@ class WalkplayDevice {
     List<int> packet,
     int expectedCmd, [
     double timeout = 2.0,
+    bool Function(Uint8List data)? match,
   ]) async {
     final deadline = DateTime.now().add(
       Duration(milliseconds: (timeout * 1000).round()),
@@ -388,7 +400,10 @@ class WalkplayDevice {
       while (DateTime.now().isBefore(stop)) {
         final remaining = stop.difference(DateTime.now()).inMilliseconds;
         final data = await _readReport(math.min(200, math.max(1, remaining)));
-        if (data != null && data.length > 1 && data[1] == expectedCmd) {
+        if (data != null &&
+            data.length > 1 &&
+            data[1] == expectedCmd &&
+            (match == null || match(data))) {
           return data;
         }
       }
@@ -517,6 +532,69 @@ class WalkplayDevice {
       throw StateError(
         'Device did not apply DAC gain ${gain.label} '
         '(read back ${actual?.label ?? 'unknown'})',
+      );
+    }
+  }
+
+  static const _balanceRightChannel = 0; // ch0 attenuates right (boosts left)
+  static const _balanceLeftChannel = 1; // ch1 attenuates left (boosts right)
+
+  static int? _decodeBalanceAttenuation(int raw) {
+    final byte = raw & 0xFF;
+    if (byte == 0) return 0;
+    final att = 256 - byte;
+    return att >= 1 && att <= 30 ? att : null;
+  }
+
+  Future<int?> _readBalanceChannel(int channel) async {
+    final resp = await _query(
+      [_read, cmdBalance, 0x02, channel, _end],
+      cmdBalance,
+      1.5,
+      (data) => data.length > 5 && data[3] == channel,
+    );
+    return _decodeBalanceAttenuation(resp[5]);
+  }
+
+  Future<void> _writeBalanceChannel(int channel, int attenuation) async {
+    final att = attenuation.clamp(0, maxBalanceSteps);
+    final byte = att == 0 ? 0 : (256 - att) & 0xFF;
+    await sendReport([_write, cmdBalance, 0x04, channel, _end, byte, _end]);
+  }
+
+  /// Read hardware L/R channel balance (`-12` = L12 .. `0` .. `+12` = R12),
+  /// or null if unknown.
+  Future<int?> readBalance() async {
+    final attRight = await _readBalanceChannel(_balanceRightChannel);
+    if (attRight == null) return null;
+    if (dacReconfigSettle > Duration.zero) await _sleep(15);
+    final attLeft = await _readBalanceChannel(_balanceLeftChannel);
+    if (attLeft == null) return null;
+    return sanitizeBalance(attLeft - attRight);
+  }
+
+  /// Write hardware L/R channel balance (`-12` = L12 .. `0` .. `+12` = R12) in
+  /// isolation from PEQ, EQ preset, volume, filter, gain, and LED, then verify.
+  Future<void> writeBalance(int balance) async {
+    final safe = sanitizeBalance(balance);
+    final attRight = safe < 0 ? -safe : 0;
+    final attLeft = safe > 0 ? safe : 0;
+    // Apply attenuation before clearing the opposite channel to avoid transient pan.
+    if (attRight > 0) {
+      await _writeBalanceChannel(_balanceRightChannel, attRight);
+      if (dacReconfigSettle > Duration.zero) await _sleep(20);
+      await _writeBalanceChannel(_balanceLeftChannel, 0);
+    } else {
+      await _writeBalanceChannel(_balanceLeftChannel, attLeft);
+      if (dacReconfigSettle > Duration.zero) await _sleep(20);
+      await _writeBalanceChannel(_balanceRightChannel, 0);
+    }
+    if (dacReconfigSettle > Duration.zero) await _sleep(40);
+    final actual = await readBalance();
+    if (actual != safe) {
+      throw StateError(
+        'Device did not apply channel balance ${formatBalance(safe)} '
+        '(read back ${actual == null ? 'unknown' : formatBalance(actual)})',
       );
     }
   }

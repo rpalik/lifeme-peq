@@ -315,7 +315,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Source code on GitHub'), findsOneWidget);
     expect(find.text('Web app'), findsNothing);
-    expect(find.text('0.3'), findsOneWidget); // default APP_VERSION in tests
+    expect(find.text('0.4'), findsOneWidget); // default APP_VERSION in tests
     expect(tester.takeException(), isNull);
 
     await tester.pageBack();
@@ -756,14 +756,21 @@ void main() {
     expect(Settings(store).maxFilters, 8);
   });
 
-  testWidgets('Desktop Filters & Gain shows options, Pro 3 gain levels, moves and clears markers', (
+  testWidgets('Desktop Filters & Gain shows options, Pro 3 gain levels, balance slider, and LED', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final dongle = FakeHs1Pro(volume: 60, filterCode: 3, gainCode: 1, ledCode: 0);
+    final dongle = FakeHs1Pro(
+      volume: 60,
+      filterCode: 3,
+      gainCode: 1,
+      balance: -5,
+      ledCode: 0,
+      preset: EqPreset.pop,
+    );
     await tester.pumpWidget(EqLoaderApp(backend: dongle));
     await tester.pumpAndSettle();
 
@@ -775,9 +782,10 @@ void main() {
       tester.getCenter(fgBtn).dx,
       lessThan(tester.getCenter(settingsBtn).dx),
     );
-    // Filter, gain, & LED are only queried after switching to Filters & Gain.
+    // Filter, gain, balance, & LED are only queried after switching to Filters & Gain.
     expect(dongle.readCommands, isNot(contains(cmdDacFilter)));
     expect(dongle.readCommands, isNot(contains(cmdGainMode)));
+    expect(dongle.readCommands, isNot(contains(cmdBalance)));
     expect(dongle.readCommands, isNot(contains(cmdLed)));
 
     await tester.tap(fgBtn);
@@ -786,11 +794,24 @@ void main() {
     expect(find.text('Filters & Gain'), findsOneWidget);
     expect(find.text('FILTERS'), findsOneWidget);
     expect(find.text('GAIN'), findsOneWidget);
+    expect(find.text('CHANNEL BALANCE'), findsOneWidget);
     expect(find.text('LED'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('GAIN')).dy,
+      lessThan(tester.getTopLeft(find.text('CHANNEL BALANCE')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('CHANNEL BALANCE')).dy,
       lessThan(tester.getTopLeft(find.text('LED')).dy),
     );
+    final balSliderFinder = find.byType(Slider);
+    expect(balSliderFinder, findsOneWidget);
+    final initialBalSlider = tester.widget<Slider>(balSliderFinder);
+    expect(initialBalSlider.min, -12);
+    expect(initialBalSlider.max, 12);
+    expect(initialBalSlider.divisions, 24);
+    expect(initialBalSlider.value, -5);
+    expect(find.text('L5'), findsOneWidget);
     final ledSwitch = find.widgetWithText(SwitchListTile, 'LED indicator');
     expect(ledSwitch, findsOneWidget);
     expect(tester.widget<SwitchListTile>(ledSwitch).value, isFalse);
@@ -819,12 +840,13 @@ void main() {
       findsOneWidget,
     );
 
-    // Switch filter -> marker moves without touching PEQ/volume.
+    // Switch filter -> marker moves without touching PEQ/volume/balance.
     await tester.tap(find.text('FAST-LL'));
     await tester.pump(const Duration(milliseconds: 750));
     await tester.pumpAndSettle();
     expect(dongle.filterCode, 1);
     expect(dongle.lastWrittenVolume, isNull);
+    expect(dongle.balance, -5);
     expect(
       find.descendant(
         of: find.widgetWithText(InkWell, 'FAST-LL'),
@@ -853,13 +875,57 @@ void main() {
       findsOneWidget,
     );
 
-    // Toggle LED on -> writes immediately without touching PEQ, filter, gain, or volume.
+    // + and - balance buttons step immediately in isolation.
+    dongle.writeCommands.clear();
+    await tester.tap(find.byTooltip('Shift balance right'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.text('L4'), findsOneWidget);
+    expect(dongle.balance, -4);
+    expect(dongle.writeCommands, [cmdBalance, cmdBalance]);
+    expect(dongle.filterCode, 1);
+    expect(dongle.gainCode, 2);
+    expect(dongle.ledCode, 0);
+    expect(dongle.presetTag, EqPreset.pop.tag);
+    expect(dongle.lastWrittenVolume, isNull);
+
+    await tester.tap(find.byTooltip('Shift balance left'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.text('L5'), findsOneWidget);
+    expect(dongle.balance, -5);
+
+    // Dragging balance slider updates live text, writing only on release.
+    dongle.writeCommands.clear();
+    final balBox = tester.getRect(balSliderFinder);
+    final thumbFrac = (-5 - (-12)) / 24.0;
+    final startX = balBox.left + (balBox.width - 32) * thumbFrac + 16;
+    final gesture = await tester.startGesture(
+      Offset(startX, balBox.center.dy),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(180, 0));
+    await tester.pump();
+    final dragVal = tester.widget<Slider>(balSliderFinder).value.round();
+    expect(dragVal, greaterThan(-5));
+    expect(find.text(formatBalance(dragVal)), findsOneWidget);
+    expect(dongle.writeCommands, isEmpty);
+    expect(dongle.balance, -5);
+
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(dongle.balance, dragVal);
+    expect(dongle.writeCommands, [cmdBalance, cmdBalance]);
+
+    // Toggle LED on -> writes immediately without touching PEQ, filter, gain, balance, or volume.
     await tester.tap(ledSwitch);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
     expect(dongle.ledCode, 1);
     expect(dongle.filterCode, 1);
     expect(dongle.gainCode, 2);
+    expect(dongle.balance, dragVal);
     expect(dongle.lastWrittenVolume, isNull);
     expect(tester.widget<SwitchListTile>(ledSwitch).value, isTrue);
 
@@ -869,6 +935,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 750));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.check), findsOneWidget); // only High remains
+
+    // Failed balance write resets readout to unknown '--'.
+    dongle.failBalanceWrite = true;
+    await tester.tap(find.byTooltip('Shift balance left'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.text('--'), findsOneWidget);
 
     // Failed LED write clears confirmed LED state cleanly.
     dongle.failLedWrite = true;
@@ -905,20 +978,26 @@ void main() {
     );
   });
 
-  testWidgets('Phone Device tab shows Filters & Gain without Push Settings or PEQ Enable', (
+  testWidgets('Phone Device tab shows Filters, Gain, Channel Balance, and LED cleanly', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final dongle = FakeHs1Pro(filterCode: 3, gainCode: 1, ledCode: 1);
+    final dongle = FakeHs1Pro.nonPro(
+      filterCode: 3,
+      gainCode: 1,
+      balance: 10,
+      ledCode: 1,
+    );
     await tester.pumpWidget(EqLoaderApp(backend: dongle));
     await tester.pumpAndSettle();
 
-    // Still on EQ tab: filter/gain/LED must not have been queried yet.
+    // Still on EQ tab: filter/gain/balance/LED must not have been queried yet.
     expect(dongle.readCommands, isNot(contains(cmdDacFilter)));
     expect(dongle.readCommands, isNot(contains(cmdGainMode)));
+    expect(dongle.readCommands, isNot(contains(cmdBalance)));
     expect(dongle.readCommands, isNot(contains(cmdLed)));
 
     await tester.tap(find.text('Device'));
@@ -941,7 +1020,7 @@ void main() {
     );
     expect(
       find.descendant(
-        of: find.widgetWithText(InkWell, 'Medium'),
+        of: find.widgetWithText(InkWell, 'High'),
         matching: find.byIcon(Icons.check),
       ),
       findsOneWidget,
@@ -960,13 +1039,40 @@ void main() {
       findsOneWidget,
     );
 
-    // Simulate gain write failure -> gain marker disappears while filter stays.
+    // Scroll to Channel Balance between Gain and LED, test +1 / -1 step and release write.
+    await tester.scrollUntilVisible(
+      find.text('CHANNEL BALANCE'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('R10'), findsOneWidget);
+    if (find.text('GAIN').evaluate().isNotEmpty) {
+      expect(
+        tester.getTopLeft(find.text('GAIN')).dy,
+        lessThan(tester.getTopLeft(find.text('CHANNEL BALANCE')).dy),
+      );
+    }
+
+    await tester.tap(find.byTooltip('Shift balance right'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.text('R11'), findsOneWidget);
+    expect(dongle.balance, 11);
+
+    // Simulate gain write failure -> gain marker disappears while filter and balance stay.
+    await tester.scrollUntilVisible(
+      find.text('Low'),
+      -120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     dongle.failGainWrite = true;
     await tester.ensureVisible(find.text('Low'));
     await tester.tap(find.text('Low'));
     await tester.pump(const Duration(milliseconds: 750));
     await tester.pumpAndSettle();
-    for (final label in ['Low', 'Medium', 'High']) {
+    for (final label in ['Low', 'High']) {
       expect(
         find.descendant(
           of: find.widgetWithText(InkWell, label),
@@ -975,8 +1081,9 @@ void main() {
         findsNothing,
       );
     }
+    expect(dongle.balance, 11);
 
-    // Scroll to LED switch below Gain and toggle it immediately.
+    // Scroll to LED switch below Channel Balance and toggle it immediately.
     await tester.scrollUntilVisible(
       find.text('LED indicator'),
       120,
@@ -984,9 +1091,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('LED'), findsOneWidget);
-    if (find.text('GAIN').evaluate().isNotEmpty) {
+    if (find.text('CHANNEL BALANCE').evaluate().isNotEmpty) {
       expect(
-        tester.getTopLeft(find.text('GAIN')).dy,
+        tester.getTopLeft(find.text('CHANNEL BALANCE')).dy,
         lessThan(tester.getTopLeft(find.text('LED')).dy),
       );
     }
@@ -1365,11 +1472,14 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
   int volume;
   int filterCode;
   int gainCode;
+  int balanceCh0;
+  int balanceCh1;
   int ledCode;
   int presetTag;
   late List<List<int>> bandPackets;
   bool failFilterWrite = false;
   bool failGainWrite = false;
+  bool failBalanceWrite = false;
   bool failLedWrite = false;
   bool dropFirstGainRead;
   bool dropFirstLedRead;
@@ -1378,17 +1488,26 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
   final List<int> writeCommands = [];
   final _replies = Queue<Uint8List>();
 
+  int get balance {
+    final attRight = balanceCh0 == 0 ? 0 : (256 - balanceCh0);
+    final attLeft = balanceCh1 == 0 ? 0 : (256 - balanceCh1);
+    return attLeft - attRight;
+  }
+
   FakeHs1Pro({
     this.volume = 50,
     this.filterCode = 3,
     this.gainCode = 1,
+    int balance = 0,
     this.ledCode = 0,
     this.dropFirstGainRead = false,
     this.dropFirstLedRead = false,
     EqPreset? preset,
     int? presetTag,
     this.deviceInfo = info,
-  }) : presetTag = preset?.tag ?? presetTag ?? 20 {
+  }) : balanceCh0 = balance < 0 ? (256 + balance) & 0xFF : 0,
+       balanceCh1 = balance > 0 ? (256 - balance) & 0xFF : 0,
+       presetTag = preset?.tag ?? presetTag ?? 20 {
     setPreset(preset);
   }
 
@@ -1396,11 +1515,14 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
     this.volume = 50,
     this.filterCode = 3,
     this.gainCode = 0,
+    int balance = 0,
     this.ledCode = 1,
     this.dropFirstGainRead = false,
     this.dropFirstLedRead = false,
     EqPreset? preset,
   }) : deviceInfo = nonProInfo,
+       balanceCh0 = balance < 0 ? (256 + balance) & 0xFF : 0,
+       balanceCh1 = balance > 0 ? (256 - balance) & 0xFF : 0,
        presetTag = preset?.tag ?? 20 {
     setPreset(preset);
   }
@@ -1443,6 +1565,9 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
         lastWrittenVolume = volume;
       } else if (cmd == cmdDacFilter && !failFilterWrite) {
         filterCode = data[4];
+      } else if (cmd == cmdBalance && !failBalanceWrite) {
+        if (data[4] == 0) balanceCh0 = data[6];
+        if (data[4] == 1) balanceCh1 = data[6];
       } else if (cmd == cmdLed && !failLedWrite) {
         ledCode = data[4];
       } else if (cmd == cmdGainMode && !failGainWrite) {
@@ -1480,6 +1605,12 @@ class FakeHs1Pro extends HidBackend implements HidConnection {
       case cmdDacFilter:
         reply[3] = 0x00;
         reply[4] = filterCode;
+      case cmdBalance:
+        final ch = data.length > 4 ? data[4] : 0;
+        reply[3] = 0x02;
+        reply[4] = ch;
+        reply[5] = 0x00;
+        reply[6] = ch == 0 ? balanceCh0 : balanceCh1;
       case cmdLed:
         if (dropFirstLedRead) {
           dropFirstLedRead = false;

@@ -160,6 +160,8 @@ class _PhoneLayoutState extends State<PhoneLayout> {
           _gap,
           const GainSection(),
           _gap,
+          const BalanceSection(),
+          _gap,
           const LedSection(),
           _gap,
           const DevicePanel(),
